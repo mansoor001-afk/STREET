@@ -1,0 +1,1485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AgroSight — Live Data Integration</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,300&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+:root {
+  --earth:#100d06; --soil:#1e1509; --field:#081d10;
+  --leaf:#0f3d1f; --sprout:#2d8a4e; --lime:#5bc47a; --glow:#8fefaa;
+  --harvest:#e8b84b; --amber:#d4882a; --rust:#c44f1e; --danger:#e03030;
+  --sky:#4aa8d8; --mist:#8ec8e8; --violet:#8b78e0;
+  --paper:#f5edd8; --cream:#ede0c4;
+  --t1:#e8dfc8; --t2:#9a8e78; --t3:#5a5040;
+  --border:rgba(139,120,80,0.18); --borderB:rgba(139,120,80,0.45);
+  --card:rgba(18,12,4,0.75); --cardB:rgba(90,70,30,0.2);
+  --glass:rgba(255,255,255,0.03);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden}
+body{background:var(--earth);color:var(--t1);font-family:'DM Sans',sans-serif;font-size:13px;display:flex;flex-direction:column}
+body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellipse 100% 70% at 75% 10%,rgba(13,43,26,.7) 0%,transparent 55%),radial-gradient(ellipse 70% 80% at 5% 85%,rgba(16,10,3,.9) 0%,transparent 50%);pointer-events:none;z-index:0}
+body::after{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(91,196,122,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(91,196,122,.025) 1px,transparent 1px);background-size:48px 48px;pointer-events:none;z-index:0}
+
+/* HEADER */
+header{display:flex;align-items:center;justify-content:space-between;padding:0 28px;height:52px;border-bottom:1px solid var(--border);background:rgba(10,7,2,.9);backdrop-filter:blur(16px);position:relative;z-index:200;flex-shrink:0}
+.logo{display:flex;align-items:center;gap:10px}
+.logo-icon{width:30px;height:30px;background:linear-gradient(135deg,var(--sprout),var(--leaf));border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 0 16px rgba(45,138,78,.4)}
+.logo-name{font-family:'Syne',sans-serif;font-weight:800;font-size:17px;color:var(--glow);letter-spacing:-.3px}
+.logo-sub{font-family:'Space Mono',monospace;font-size:8px;color:var(--t3);letter-spacing:2px;text-transform:uppercase}
+nav{display:flex;gap:2px}
+.nb{padding:5px 14px;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--t2);font-family:'DM Sans',sans-serif;font-size:12px;cursor:pointer;transition:all .15s}
+.nb:hover{color:var(--t1);border-color:var(--borderB)}
+.nb.active{background:rgba(45,138,78,.14);border-color:rgba(45,138,78,.38);color:var(--lime)}
+.hright{display:flex;align-items:center;gap:14px}
+.season-pill{font-family:'Space Mono',monospace;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;padding:4px 11px;border-radius:20px;background:rgba(232,184,75,.1);border:1px solid rgba(232,184,75,.28);color:var(--harvest)}
+.dot-live{width:7px;height:7px;border-radius:50%;background:var(--lime);box-shadow:0 0 7px var(--lime);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.75)}}
+
+/* LAYOUT */
+.shell{display:flex;flex:1;overflow:hidden;position:relative;z-index:1}
+
+/* SIDEBAR */
+.sidebar{width:240px;flex-shrink:0;border-right:1px solid var(--border);background:rgba(8,5,1,.55);display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden}
+.slabel{font-family:'Space Mono',monospace;font-size:8.5px;letter-spacing:2px;text-transform:uppercase;color:var(--t3);padding:14px 18px 5px}
+.field-btn{display:flex;align-items:center;gap:9px;padding:9px 18px;cursor:pointer;border-left:2px solid transparent;transition:all .15s}
+.field-btn:hover{background:rgba(45,138,78,.07)}
+.field-btn.sel{background:rgba(45,138,78,.12);border-left-color:var(--sprout)}
+.fdot{width:7px;height:7px;border-radius:2px;flex-shrink:0}
+.finfo{flex:1;min-width:0}
+.fname{font-size:12px;font-weight:500;color:var(--t1)}
+.fmeta{font-family:'Space Mono',monospace;font-size:9px;color:var(--t3);margin-top:1px}
+.fyield{font-family:'Space Mono',monospace;font-size:10px;color:var(--lime);flex-shrink:0}
+.sdiv{height:1px;background:var(--border);margin:10px 0}
+.mini-stat{padding:4px 18px;display:flex;justify-content:space-between;align-items:center}
+.ms-lbl{font-size:10px;color:var(--t3)}
+.ms-val{font-family:'Space Mono',monospace;font-size:10px;color:var(--sky)}
+
+/* MAIN CONTENT */
+.content{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.topbar{padding:12px 22px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0;background:rgba(12,8,2,.4)}
+.ftitle{font-family:'Syne',sans-serif;font-size:19px;font-weight:700;color:var(--paper);display:flex;align-items:center;gap:10px}
+.ctag{font-family:'Space Mono',monospace;font-size:9px;padding:2px 9px;border-radius:3px;background:rgba(91,196,122,.1);border:1px solid rgba(91,196,122,.28);color:var(--lime);font-weight:400;letter-spacing:1px}
+.tbtns{display:flex;gap:8px}
+.btn{padding:6px 15px;border-radius:6px;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:500;cursor:pointer;transition:all .18s}
+.btn-g{background:transparent;border:1px solid var(--borderB);color:var(--t1)}
+.btn-g:hover{border-color:rgba(91,196,122,.5);color:var(--lime)}
+.btn-p{background:linear-gradient(135deg,var(--leaf),var(--sprout));border:none;color:#fff;box-shadow:0 3px 14px rgba(45,138,78,.3)}
+.btn-p:hover{box-shadow:0 3px 22px rgba(45,138,78,.5);transform:translateY(-1px)}
+
+/* TABS */
+.view-tabs{display:flex;gap:0;border-bottom:1px solid var(--border);padding:0 22px;background:rgba(10,7,2,.3);flex-shrink:0}
+.vtab{padding:8px 16px;font-size:12px;color:var(--t2);cursor:pointer;border-bottom:2px solid transparent;transition:all .15s;font-weight:500}
+.vtab:hover{color:var(--t1)}
+.vtab.active{color:var(--lime);border-bottom-color:var(--lime)}
+
+/* VIEWS */
+.views{flex:1;overflow:hidden;position:relative}
+.view{position:absolute;inset:0;overflow-y:auto;padding:18px 22px;display:none}
+.view.active{display:block}
+
+/* KPI STRIP */
+.kpi-strip{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px}
+.kpi{padding:14px 16px;background:var(--card);border:1px solid var(--cardB);border-radius:10px;cursor:default;transition:background .2s;position:relative;overflow:hidden}
+.kpi::after{content:'';position:absolute;bottom:0;left:0;right:0;height:2px;opacity:0;transition:opacity .3s}
+.kpi:hover{background:rgba(25,17,6,.85)}.kpi:hover::after{opacity:1}
+.kpi.c-g::after{background:var(--sprout)}.kpi.c-a::after{background:var(--harvest)}.kpi.c-s::after{background:var(--sky)}.kpi.c-r::after{background:var(--rust)}.kpi.c-l::after{background:var(--lime)}
+.klbl{font-family:'Space Mono',monospace;font-size:8px;letter-spacing:1.5px;text-transform:uppercase;color:var(--t3);margin-bottom:7px}
+.kval{font-family:'Syne',sans-serif;font-size:22px;font-weight:800;line-height:1;margin-bottom:5px}
+.kval.c-g{color:var(--lime)}.kval.c-a{color:var(--harvest)}.kval.c-s{color:var(--sky)}.kval.c-r{color:var(--rust)}.kval.c-l{color:var(--glow)}
+.kdelta{font-size:10px;color:var(--t2);display:flex;align-items:center;gap:3px}
+.du{color:var(--lime)}.dd{color:var(--rust)}.dn{color:var(--t2)}
+
+/* GRID LAYOUTS */
+.grid-2-1{display:grid;grid-template-columns:1fr 340px;gap:14px;margin-bottom:14px}
+.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:14px}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+
+/* CARDS */
+.card{background:var(--card);border:1px solid var(--cardB);border-radius:11px;overflow:hidden}
+.ch{padding:13px 18px 10px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.ct{font-family:'Syne',sans-serif;font-size:13px;font-weight:700;color:var(--paper);display:flex;align-items:center;gap:7px}
+.cbadge{font-family:'Space Mono',monospace;font-size:8px;padding:2px 7px;border-radius:3px;background:rgba(74,168,216,.1);border:1px solid rgba(74,168,216,.22);color:var(--sky);letter-spacing:1px}
+.cb{padding:14px 18px}
+
+/* CHART CONTAINERS */
+.chart-wrap{position:relative;height:180px}
+.chart-wrap-lg{position:relative;height:220px}
+
+/* YIELD HISTORY TABLE */
+.ytable{width:100%;border-collapse:collapse}
+.ytable th{font-family:'Space Mono',monospace;font-size:8px;letter-spacing:1.5px;text-transform:uppercase;color:var(--t3);padding:7px 10px;text-align:left;border-bottom:1px solid var(--border);background:rgba(12,8,2,.5);white-space:nowrap}
+.ytable td{padding:8px 10px;border-bottom:1px solid rgba(90,70,30,.1);font-size:11px;color:var(--t1);vertical-align:middle}
+.ytable tr:hover td{background:rgba(45,138,78,.04)}
+.ytable tr:last-child td{border-bottom:none}
+.tag{font-family:'Space Mono',monospace;font-size:8px;padding:2px 6px;border-radius:3px;white-space:nowrap}
+.tg{background:rgba(45,138,78,.14);color:var(--lime);border:1px solid rgba(45,138,78,.28)}
+.ta{background:rgba(232,184,75,.11);color:var(--harvest);border:1px solid rgba(232,184,75,.24)}
+.tr{background:rgba(196,79,30,.11);color:var(--rust);border:1px solid rgba(196,79,30,.24)}
+.ts{background:rgba(74,168,216,.11);color:var(--sky);border:1px solid rgba(74,168,216,.24)}
+.tv{background:rgba(139,120,224,.11);color:var(--violet);border:1px solid rgba(139,120,224,.24)}
+.conf-row{display:flex;align-items:center;gap:6px}
+.ctrack{flex:1;height:3px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden}
+.cfill{height:100%;border-radius:2px}
+
+/* SOIL PROFILE */
+.soil-layers{display:flex;flex-direction:column;gap:0}
+.soil-layer{display:flex;align-items:stretch;border-bottom:1px solid var(--border);padding:10px 0}
+.soil-layer:last-child{border-bottom:none}
+.sl-depth{width:60px;flex-shrink:0;font-family:'Space Mono',monospace;font-size:9px;color:var(--t3);padding-right:10px;text-align:right;line-height:1.4}
+.sl-bar-col{width:16px;margin-right:12px;display:flex;align-items:stretch;flex-shrink:0}
+.sl-bar{border-radius:3px;width:100%}
+.sl-data{flex:1;display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px}
+.sl-stat{display:flex;flex-direction:column}
+.sl-key{font-size:8px;color:var(--t3);font-family:'Space Mono',monospace;letter-spacing:.5px}
+.sl-v{font-size:11px;color:var(--t1);font-weight:500}
+.sl-hz{font-family:'Space Mono',monospace;font-size:9px;color:var(--harvest);width:22px;flex-shrink:0;margin-right:8px;padding-top:2px}
+
+/* WEATHER MONTHLY CHART */
+.weather-tabs{display:flex;gap:4px;margin-bottom:12px}
+.wtab{padding:4px 10px;border-radius:4px;font-size:10px;cursor:pointer;font-family:'Space Mono',monospace;border:1px solid var(--border);color:var(--t3);transition:all .15s}
+.wtab.active{border-color:rgba(74,168,216,.4);color:var(--sky);background:rgba(74,168,216,.08)}
+
+/* ANOMALY TIMELINE */
+.anomaly-timeline{display:flex;flex-direction:column;gap:8px}
+.ati{display:flex;align-items:flex-start;gap:10px;padding:9px 0;border-bottom:1px solid rgba(90,70,30,.12)}
+.ati:last-child{border-bottom:none}
+.ati-icon{width:26px;height:26px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0;margin-top:1px}
+.ati-body{flex:1}
+.ati-title{font-size:11px;font-weight:600;color:var(--t1);margin-bottom:2px}
+.ati-meta{font-size:10px;color:var(--t2)}
+
+/* SOIL COMPARISON BARS */
+.sc-item{margin-bottom:10px}
+.sc-label{display:flex;justify-content:space-between;margin-bottom:3px}
+.sc-lname{font-size:10px;color:var(--t2)}
+.sc-val{font-family:'Space Mono',monospace;font-size:10px;color:var(--t1)}
+.sc-track{height:5px;background:rgba(255,255,255,.05);border-radius:3px;overflow:hidden}
+.sc-fill{height:100%;border-radius:3px;transition:width .6s ease}
+
+/* QUERY BAR */
+.qbar{padding:12px 22px;border-top:1px solid var(--border);display:flex;gap:8px;align-items:center;background:rgba(8,5,1,.6);flex-shrink:0}
+.qinput{flex:1;background:rgba(20,14,5,.85);border:1px solid var(--border);border-radius:7px;padding:9px 14px;color:var(--t1);font-family:'DM Sans',sans-serif;font-size:12px;outline:none;transition:border-color .2s}
+.qinput::placeholder{color:var(--t3)}
+.qinput:focus{border-color:rgba(45,138,78,.45)}
+.qsend{width:36px;height:36px;background:linear-gradient(135deg,var(--leaf),var(--sprout));border:none;border-radius:7px;color:#fff;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 12px rgba(45,138,78,.3);transition:all .18s}
+.qsend:hover{transform:translateY(-1px);box-shadow:0 3px 20px rgba(45,138,78,.5)}
+
+/* AI RESPONSE */
+.ai-resp{padding:12px 22px 0;flex-shrink:0;display:none}
+.ai-resp.open{display:block}
+.ai-bubble{background:rgba(13,43,26,.45);border:1px solid rgba(45,138,78,.2);border-radius:9px;padding:12px 14px;font-size:12px;line-height:1.75;color:var(--t1);position:relative}
+.ai-bubble::before{content:'';position:absolute;top:-1px;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--sprout),transparent)}
+.ai-hdr{display:flex;align-items:center;gap:7px;margin-bottom:9px}
+.ai-ico{width:18px;height:18px;background:linear-gradient(135deg,var(--sprout),var(--lime));border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:10px}
+.ai-ttl{font-family:'Syne',sans-serif;font-size:11px;font-weight:700;color:var(--lime)}
+.ai-src{font-family:'Space Mono',monospace;font-size:8px;color:var(--t3);letter-spacing:1px}
+.ldots span{display:inline-block;width:4px;height:4px;background:var(--lime);border-radius:50%;margin:0 2px;animation:bounce 1.1s infinite}
+.ldots span:nth-child(2){animation-delay:.2s}.ldots span:nth-child(3){animation-delay:.4s}
+@keyframes bounce{0%,80%,100%{transform:translateY(0);opacity:.3}40%{transform:translateY(-5px);opacity:1}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.card{animation:fadeUp .35s ease both}
+
+/* SCROLLBAR */
+::-webkit-scrollbar{width:3px;height:3px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--t3);border-radius:2px}
+
+/* DATA SOURCE TAG */
+.dsrc{font-family:'Space Mono',monospace;font-size:8px;color:var(--t3);padding:2px 7px;border-radius:3px;background:rgba(45,138,78,.07);border:1px solid rgba(45,138,78,.15);letter-spacing:.5px}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🌾</div>
+    <div><div class="logo-name">AgroSight</div><div class="logo-sub">CSV Data Integration</div></div>
+  </div>
+  <nav>
+    <button class="nb active" onclick="switchNav(this,'vdash')">Dashboard</button>
+    <button class="nb" onclick="switchNav(this,'vyield')">Yield History</button>
+    <button class="nb" onclick="switchNav(this,'vweather')">Weather</button>
+    <button class="nb" onclick="switchNav(this,'vsoil')">Soil Profile</button>
+    <button class="nb" onclick="switchNav(this,'vanalytics')">Analytics</button>
+  </nav>
+  <div class="hright">
+    <span class="dsrc">📂 CSV → JS Embedded</span>
+    <span class="season-pill">Kharif 2025–26</span>
+    <div class="dot-live" title="Data loaded"></div>
+  </div>
+</header>
+
+<div class="shell">
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="slabel">Fields</div>
+  <div id="field-list"></div>
+
+  <div class="sdiv"></div>
+  <div class="slabel">Season Avg</div>
+  <div id="sidebar-stats"></div>
+
+  <div class="sdiv"></div>
+  <div class="slabel">Data Sources</div>
+  <div style="padding:4px 0">
+    <div class="mini-stat"><span class="ms-lbl">📄 weather_data.csv</span><span class="ms-val" style="color:var(--lime)">✓ 1,827</span></div>
+    <div class="mini-stat"><span class="ms-lbl">📄 soil_chars.csv</span><span class="ms-val" style="color:var(--lime)">✓ 25</span></div>
+    <div class="mini-stat"><span class="ms-lbl">📄 crop_yield.csv</span><span class="ms-val" style="color:var(--lime)">✓ 50</span></div>
+    <div class="mini-stat"><span class="ms-lbl">🛰 Sentinel-2</span><span class="ms-val" style="color:var(--harvest)">⚡ 2d lag</span></div>
+    <div class="mini-stat"><span class="ms-lbl">🌡 ERA5 Weather</span><span class="ms-val" style="color:var(--sky)">Monthly</span></div>
+  </div>
+</aside>
+
+<!-- CONTENT -->
+<div class="content">
+  <div class="topbar">
+    <div class="ftitle">
+      <span id="ftitle">Guntur District</span>
+      <span class="ctag" id="ctag">WHEAT</span>
+    </div>
+    <div class="tbtns">
+      <button class="btn btn-g" onclick="exportCSVSummary()">⬇ Export Summary</button>
+      <button class="btn btn-g" onclick="switchNav(document.querySelectorAll('.nb')[4],'vanalytics')">📈 Analytics</button>
+      <button class="btn btn-p" onclick="runForecast()">✦ AI Forecast</button>
+    </div>
+  </div>
+
+  <!-- VIEW TABS -->
+  <div class="view-tabs">
+    <div class="vtab active" onclick="switchView(this,'vdash')">Overview</div>
+    <div class="vtab" onclick="switchView(this,'vyield')">Yield Records</div>
+    <div class="vtab" onclick="switchView(this,'vsoil')">Soil Data</div>
+    <div class="vtab" onclick="switchView(this,'vweather')">Weather Trends</div>
+  </div>
+
+  <!-- VIEWS -->
+  <div class="views">
+
+    <!-- ── OVERVIEW ── -->
+    <div class="view active" id="vdash">
+      <!-- KPI STRIP -->
+      <div class="kpi-strip" id="kpi-strip"></div>
+
+      <div class="grid-2-1">
+        <!-- Yield Trend Chart -->
+        <div class="card">
+          <div class="ch">
+            <div class="ct">📈 10-Year Yield Trend <span class="cbadge" style="background:rgba(91,196,122,.08);border-color:rgba(91,196,122,.22);color:var(--lime)">CSV DATA</span></div>
+            <select id="year-filter" onchange="updateYieldChart()" style="background:rgba(20,14,5,.8);border:1px solid var(--border);color:var(--t2);font-family:'Space Mono',monospace;font-size:9px;padding:3px 7px;border-radius:4px;outline:none">
+              <option value="all">All Years</option>
+            </select>
+          </div>
+          <div class="cb"><div class="chart-wrap-lg"><canvas id="yieldTrendChart"></canvas></div>
+          <div style="display:flex;gap:16px;margin-top:10px">
+            <div style="display:flex;align-items:center;gap:5px;font-size:10px;color:var(--t2)"><div style="width:18px;height:2px;background:var(--lime);border-radius:1px"></div>Actual Yield</div>
+            <div style="display:flex;align-items:center;gap:5px;font-size:10px;color:var(--t2)"><div style="width:18px;height:2px;background:var(--harvest);border-radius:1px;border-top:1px dashed var(--harvest)"></div>Mid-Season Forecast</div>
+            <div style="display:flex;align-items:center;gap:5px;font-size:10px;color:var(--t2)"><div style="width:18px;height:2px;background:var(--sky);border-radius:1px"></div>NDVI Peak ×6</div>
+          </div>
+          </div>
+        </div>
+
+        <!-- Anomaly Log -->
+        <div class="card">
+          <div class="ch"><div class="ct">⚡ Anomaly Events</div><span id="anomaly-count" class="cbadge"></span></div>
+          <div class="cb" style="padding:10px 18px"><div id="anomaly-list" class="anomaly-timeline"></div></div>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <!-- Soil Summary Card -->
+        <div class="card">
+          <div class="ch"><div class="ct">🪨 Soil Profile</div><span class="cbadge">TOPSOIL 0–15cm</span></div>
+          <div class="cb" id="soil-summary-card"></div>
+        </div>
+
+        <!-- Water Balance -->
+        <div class="card">
+          <div class="ch"><div class="ct">💧 Water Balance</div><span class="cbadge">SEASONAL AVG</span></div>
+          <div class="cb" id="water-balance-card"></div>
+        </div>
+
+        <!-- Economics -->
+        <div class="card">
+          <div class="ch"><div class="ct">💰 Economics</div><span class="cbadge">10-YR AVG</span></div>
+          <div class="cb" id="economics-card"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── YIELD RECORDS ── -->
+    <div class="view" id="vyield">
+      <div class="card" style="margin-bottom:14px">
+        <div class="ch">
+          <div class="ct">📋 Historical Yield Records — CSV Data</div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <span id="yr-record-count" class="cbadge"></span>
+            <select id="yr-sort" onchange="renderYieldTable()" style="background:rgba(20,14,5,.8);border:1px solid var(--border);color:var(--t2);font-family:'Space Mono',monospace;font-size:9px;padding:3px 7px;border-radius:4px;outline:none">
+              <option value="year_desc">Year ↓</option>
+              <option value="year_asc">Year ↑</option>
+              <option value="yield_desc">Yield ↓</option>
+              <option value="yield_asc">Yield ↑</option>
+            </select>
+          </div>
+        </div>
+        <div style="overflow-x:auto"><table class="ytable" id="yield-table"><thead id="yield-thead"></thead><tbody id="yield-tbody"></tbody></table></div>
+      </div>
+
+      <!-- Scatter: NDVI vs Yield -->
+      <div class="grid-2">
+        <div class="card">
+          <div class="ch"><div class="ct">🌿 NDVI Peak vs Actual Yield</div><span class="cbadge">CORRELATION</span></div>
+          <div class="cb"><div class="chart-wrap"><canvas id="ndviScatter"></canvas></div></div>
+        </div>
+        <div class="card">
+          <div class="ch"><div class="ct">🌧 Rainfall vs Yield</div><span class="cbadge">SCATTER</span></div>
+          <div class="cb"><div class="chart-wrap"><canvas id="rainScatter"></canvas></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── SOIL DATA ── -->
+    <div class="view" id="vsoil">
+      <div class="grid-2" style="margin-bottom:14px">
+        <!-- Soil Depth Profile -->
+        <div class="card">
+          <div class="ch"><div class="ct">🪨 Depth Profile</div><span class="cbadge">0–150cm</span></div>
+          <div class="cb" style="padding:10px 18px"><div id="soil-depth-profile"></div></div>
+        </div>
+        <!-- Texture Triangle -->
+        <div class="card">
+          <div class="ch"><div class="ct">⬛ Texture & pH</div><span class="cbadge">TOPSOIL</span></div>
+          <div class="cb"><div class="chart-wrap"><canvas id="textureChart"></canvas></div></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="ch"><div class="ct">🧪 Nutrient Levels</div><span class="cbadge">AVAILABLE kg/ha</span></div>
+          <div class="cb" id="nutrient-bars"></div>
+        </div>
+        <div class="card">
+          <div class="ch"><div class="ct">💧 Water Characteristics</div><span class="cbadge">ALL FIELDS</span></div>
+          <div class="cb"><div class="chart-wrap"><canvas id="waterRetChart"></canvas></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── WEATHER ── -->
+    <div class="view" id="vweather">
+      <div class="card" style="margin-bottom:14px">
+        <div class="ch">
+          <div class="ct">🌡 Monthly Climate — 2020–2024</div>
+          <div style="display:flex;gap:6px;align-items:center">
+            <span class="cbadge">STN-AP01 ANDHRA PRADESH</span>
+            <select id="weather-year" onchange="updateWeatherCharts()" style="background:rgba(20,14,5,.8);border:1px solid var(--border);color:var(--t2);font-family:'Space Mono',monospace;font-size:9px;padding:3px 7px;border-radius:4px;outline:none">
+              <option value="all">All Years</option>
+              <option value="2020">2020</option><option value="2021">2021</option>
+              <option value="2022">2022</option><option value="2023">2023</option><option value="2024">2024</option>
+            </select>
+          </div>
+        </div>
+        <div class="cb">
+          <div class="weather-tabs">
+            <div class="wtab active" onclick="switchWeatherMetric(this,'precip')">Precipitation</div>
+            <div class="wtab" onclick="switchWeatherMetric(this,'tmean')">Temperature</div>
+            <div class="wtab" onclick="switchWeatherMetric(this,'gdd')">GDD</div>
+            <div class="wtab" onclick="switchWeatherMetric(this,'et0')">Reference ET₀</div>
+            <div class="wtab" onclick="switchWeatherMetric(this,'humidity')">Humidity</div>
+          </div>
+          <div class="chart-wrap-lg"><canvas id="weatherMainChart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <div class="ch"><div class="ct">🔥 Heat Stress Days</div><span class="cbadge">ANNUAL</span></div>
+          <div class="cb"><div class="chart-wrap"><canvas id="heatChart"></canvas></div></div>
+        </div>
+        <div class="card">
+          <div class="ch"><div class="ct">❄ Frost Risk Days</div><span class="cbadge">ANNUAL</span></div>
+          <div class="cb"><div class="chart-wrap"><canvas id="frostChart"></canvas></div></div>
+        </div>
+        <div class="card">
+          <div class="ch"><div class="ct">💨 Wind & Solar</div><span class="cbadge">MONTHLY AVG</span></div>
+          <div class="cb"><div class="chart-wrap"><canvas id="windSolarChart"></canvas></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── ANALYTICS ── -->
+    <div class="view" id="vanalytics">
+      <div class="grid-2" style="margin-bottom:14px">
+        <div class="card">
+          <div class="ch"><div class="ct">📊 Yield Distribution — All Fields</div><span class="cbadge">2015–2024</span></div>
+          <div class="cb"><div class="chart-wrap-lg"><canvas id="yieldBoxChart"></canvas></div></div>
+        </div>
+        <div class="card">
+          <div class="ch"><div class="ct">🌾 Crop Comparison</div><span class="cbadge">AVG YIELD t/ha</span></div>
+          <div class="cb"><div class="chart-wrap-lg"><canvas id="cropCompChart"></canvas></div></div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="ch"><div class="ct">🧪 NUE vs Yield</div><span class="cbadge">EFFICIENCY</span></div>
+          <div class="cb"><div class="chart-wrap"><canvas id="nueChart"></canvas></div></div>
+        </div>
+        <div class="card">
+          <div class="ch"><div class="ct">💰 Revenue Trend</div><span class="cbadge">INR / FIELD</span></div>
+          <div class="cb"><div class="chart-wrap"><canvas id="revenueChart"></canvas></div></div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /views -->
+
+  <!-- AI RESPONSE -->
+  <div class="ai-resp" id="ai-resp">
+    <div class="ai-bubble">
+      <div class="ai-hdr">
+        <div class="ai-ico">✦</div>
+        <div class="ai-ttl">AgroSight AI</div>
+        <div class="ai-src">POWERED BY CLAUDE · GROUNDED IN CSV DATA</div>
+      </div>
+      <div id="ai-content"><span class="ldots"><span></span><span></span><span></span></span></div>
+    </div>
+  </div>
+
+  <!-- QUERY BAR -->
+  <div class="qbar">
+    <span style="font-size:14px;color:var(--sprout)">✦</span>
+    <input class="qinput" id="qinput" type="text"
+      placeholder="Ask about the data — e.g. 'Why did Kadapa District yield drop?' or 'Compare Guntur vs Prakasam District yields'"
+      onkeydown="if(event.key==='Enter')sendQuery()">
+    <button class="qsend" onclick="sendQuery()">↑</button>
+  </div>
+</div><!-- /content -->
+</div><!-- /shell -->
+
+<script>
+// ══════════════════════════════════════════════════════
+// INLINE DATASETS (from Python-generated CSVs)
+// ══════════════════════════════════════════════════════
+
+const AGROSIGHT_DATA = {"weather_monthly": [{"year": 2020, "month": 1, "tmean": 10.45, "precip": 15.33, "gdd": 28.0, "humidity": 49.48, "solar": 11.05, "heat_days": 0, "frost_days": 1, "wind": 7.49}, {"year": 2020, "month": 2, "tmean": 14.44, "precip": 18.11, "gdd": 129.18, "humidity": 51.33, "solar": 13.35, "heat_days": 0, "frost_days": 0, "wind": 8.28}, {"year": 2020, "month": 3, "tmean": 19.76, "precip": 14.45, "gdd": 302.97, "humidity": 48.85, "solar": 17.47, "heat_days": 0, "frost_days": 0, "wind": 7.18}, {"year": 2020, "month": 4, "tmean": 25.33, "precip": 10.14, "gdd": 459.78, "humidity": 48.4, "solar": 21.79, "heat_days": 10, "frost_days": 0, "wind": 6.11}, {"year": 2020, "month": 5, "tmean": 30.75, "precip": 14.03, "gdd": 643.1, "humidity": 47.83, "solar": 23.53, "heat_days": 31, "frost_days": 0, "wind": 7.04}, {"year": 2020, "month": 6, "tmean": 32.84, "precip": 145.44, "gdd": 685.27, "humidity": 70.55, "solar": 24.1, "heat_days": 30, "frost_days": 0, "wind": 7.75}, {"year": 2020, "month": 7, "tmean": 31.58, "precip": 156.63, "gdd": 669.34, "humidity": 69.65, "solar": 23.34, "heat_days": 30, "frost_days": 0, "wind": 7.0}, {"year": 2020, "month": 8, "tmean": 27.28, "precip": 13.9, "gdd": 535.94, "humidity": 46.63, "solar": 22.72, "heat_days": 16, "frost_days": 0, "wind": 6.3}, {"year": 2020, "month": 9, "tmean": 21.73, "precip": 10.19, "gdd": 351.85, "humidity": 51.35, "solar": 18.78, "heat_days": 3, "frost_days": 0, "wind": 9.55}, {"year": 2020, "month": 10, "tmean": 15.69, "precip": 13.01, "gdd": 176.52, "humidity": 50.76, "solar": 14.38, "heat_days": 0, "frost_days": 0, "wind": 8.97}, {"year": 2020, "month": 11, "tmean": 11.35, "precip": 11.78, "gdd": 51.27, "humidity": 49.5, "solar": 11.24, "heat_days": 0, "frost_days": 0, "wind": 8.49}, {"year": 2020, "month": 12, "tmean": 9.24, "precip": 15.18, "gdd": 12.16, "humidity": 50.07, "solar": 10.05, "heat_days": 0, "frost_days": 4, "wind": 6.04}, {"year": 2021, "month": 1, "tmean": 10.37, "precip": 13.27, "gdd": 25.21, "humidity": 48.98, "solar": 11.59, "heat_days": 0, "frost_days": 1, "wind": 7.7}, {"year": 2021, "month": 2, "tmean": 13.98, "precip": 12.35, "gdd": 111.31, "humidity": 48.52, "solar": 12.94, "heat_days": 0, "frost_days": 0, "wind": 6.75}, {"year": 2021, "month": 3, "tmean": 19.99, "precip": 13.44, "gdd": 309.62, "humidity": 48.75, "solar": 17.61, "heat_days": 1, "frost_days": 0, "wind": 7.11}, {"year": 2021, "month": 4, "tmean": 26.4, "precip": 11.4, "gdd": 492.15, "humidity": 47.61, "solar": 21.2, "heat_days": 12, "frost_days": 0, "wind": 6.8}, {"year": 2021, "month": 5, "tmean": 30.74, "precip": 26.79, "gdd": 642.78, "humidity": 50.24, "solar": 24.17, "heat_days": 28, "frost_days": 0, "wind": 6.81}, {"year": 2021, "month": 6, "tmean": 32.99, "precip": 202.31, "gdd": 689.61, "humidity": 69.15, "solar": 25.32, "heat_days": 30, "frost_days": 0, "wind": 6.77}, {"year": 2021, "month": 7, "tmean": 31.39, "precip": 183.37, "gdd": 663.18, "humidity": 72.14, "solar": 23.21, "heat_days": 31, "frost_days": 0, "wind": 7.39}, {"year": 2021, "month": 8, "tmean": 27.2, "precip": 12.11, "gdd": 533.09, "humidity": 49.14, "solar": 22.44, "heat_days": 15, "frost_days": 0, "wind": 7.57}, {"year": 2021, "month": 9, "tmean": 21.47, "precip": 12.91, "gdd": 344.06, "humidity": 47.97, "solar": 17.62, "heat_days": 0, "frost_days": 0, "wind": 8.15}, {"year": 2021, "month": 10, "tmean": 15.72, "precip": 10.88, "gdd": 177.72, "humidity": 49.66, "solar": 15.3, "heat_days": 0, "frost_days": 0, "wind": 6.99}, {"year": 2021, "month": 11, "tmean": 11.36, "precip": 5.29, "gdd": 51.49, "humidity": 50.71, "solar": 11.76, "heat_days": 0, "frost_days": 2, "wind": 8.25}, {"year": 2021, "month": 12, "tmean": 8.81, "precip": 1.81, "gdd": 5.2, "humidity": 49.97, "solar": 10.26, "heat_days": 0, "frost_days": 5, "wind": 7.25}, {"year": 2022, "month": 1, "tmean": 11.12, "precip": 10.0, "gdd": 44.53, "humidity": 50.06, "solar": 11.02, "heat_days": 0, "frost_days": 1, "wind": 7.48}, {"year": 2022, "month": 2, "tmean": 14.44, "precip": 23.14, "gdd": 123.98, "humidity": 51.0, "solar": 13.63, "heat_days": 0, "frost_days": 0, "wind": 7.18}, {"year": 2022, "month": 3, "tmean": 20.02, "precip": 6.64, "gdd": 310.42, "humidity": 52.46, "solar": 16.82, "heat_days": 0, "frost_days": 0, "wind": 6.83}, {"year": 2022, "month": 4, "tmean": 26.17, "precip": 3.58, "gdd": 485.16, "humidity": 50.07, "solar": 21.59, "heat_days": 14, "frost_days": 0, "wind": 6.95}, {"year": 2022, "month": 5, "tmean": 30.31, "precip": 3.89, "gdd": 629.65, "humidity": 50.05, "solar": 24.18, "heat_days": 30, "frost_days": 0, "wind": 6.81}, {"year": 2022, "month": 6, "tmean": 32.36, "precip": 137.64, "gdd": 670.68, "humidity": 69.2, "solar": 25.53, "heat_days": 30, "frost_days": 0, "wind": 8.2}, {"year": 2022, "month": 7, "tmean": 32.15, "precip": 156.55, "gdd": 686.71, "humidity": 70.21, "solar": 24.14, "heat_days": 31, "frost_days": 0, "wind": 9.21}, {"year": 2022, "month": 8, "tmean": 27.65, "precip": 11.48, "gdd": 547.34, "humidity": 49.71, "solar": 22.83, "heat_days": 15, "frost_days": 0, "wind": 8.44}, {"year": 2022, "month": 9, "tmean": 21.95, "precip": 10.9, "gdd": 358.43, "humidity": 51.35, "solar": 19.63, "heat_days": 0, "frost_days": 0, "wind": 7.39}, {"year": 2022, "month": 10, "tmean": 15.82, "precip": 6.63, "gdd": 180.58, "humidity": 49.69, "solar": 14.63, "heat_days": 0, "frost_days": 0, "wind": 7.23}, {"year": 2022, "month": 11, "tmean": 11.19, "precip": 4.42, "gdd": 42.34, "humidity": 51.93, "solar": 11.75, "heat_days": 0, "frost_days": 1, "wind": 6.75}, {"year": 2022, "month": 12, "tmean": 9.19, "precip": 9.82, "gdd": 8.56, "humidity": 47.66, "solar": 9.91, "heat_days": 0, "frost_days": 4, "wind": 7.63}, {"year": 2023, "month": 1, "tmean": 10.73, "precip": 12.39, "gdd": 31.31, "humidity": 50.47, "solar": 11.45, "heat_days": 0, "frost_days": 2, "wind": 7.45}, {"year": 2023, "month": 2, "tmean": 14.39, "precip": 3.14, "gdd": 123.05, "humidity": 51.97, "solar": 13.9, "heat_days": 0, "frost_days": 0, "wind": 6.84}, {"year": 2023, "month": 3, "tmean": 19.8, "precip": 6.0, "gdd": 303.28, "humidity": 51.13, "solar": 17.84, "heat_days": 0, "frost_days": 0, "wind": 6.63}, {"year": 2023, "month": 4, "tmean": 25.96, "precip": 10.79, "gdd": 479.1, "humidity": 50.77, "solar": 21.07, "heat_days": 9, "frost_days": 0, "wind": 8.9}, {"year": 2023, "month": 5, "tmean": 30.91, "precip": 13.0, "gdd": 648.09, "humidity": 48.49, "solar": 25.03, "heat_days": 28, "frost_days": 0, "wind": 8.76}, {"year": 2023, "month": 6, "tmean": 32.98, "precip": 168.95, "gdd": 689.7, "humidity": 73.13, "solar": 24.32, "heat_days": 30, "frost_days": 0, "wind": 7.07}, {"year": 2023, "month": 7, "tmean": 31.45, "precip": 100.64, "gdd": 665.28, "humidity": 68.86, "solar": 24.69, "heat_days": 29, "frost_days": 0, "wind": 7.62}, {"year": 2023, "month": 8, "tmean": 27.92, "precip": 6.27, "gdd": 555.55, "humidity": 49.77, "solar": 22.2, "heat_days": 18, "frost_days": 0, "wind": 6.57}, {"year": 2023, "month": 9, "tmean": 21.65, "precip": 11.08, "gdd": 349.37, "humidity": 50.2, "solar": 18.27, "heat_days": 1, "frost_days": 0, "wind": 7.64}, {"year": 2023, "month": 10, "tmean": 15.79, "precip": 15.23, "gdd": 179.16, "humidity": 49.32, "solar": 13.98, "heat_days": 0, "frost_days": 0, "wind": 7.87}, {"year": 2023, "month": 11, "tmean": 11.68, "precip": 14.06, "gdd": 55.94, "humidity": 49.82, "solar": 11.52, "heat_days": 0, "frost_days": 0, "wind": 8.02}, {"year": 2023, "month": 12, "tmean": 9.13, "precip": 4.64, "gdd": 12.86, "humidity": 51.34, "solar": 9.67, "heat_days": 0, "frost_days": 5, "wind": 7.5}, {"year": 2024, "month": 1, "tmean": 10.5, "precip": 17.57, "gdd": 31.72, "humidity": 49.53, "solar": 10.83, "heat_days": 0, "frost_days": 0, "wind": 7.05}, {"year": 2024, "month": 2, "tmean": 13.99, "precip": 5.29, "gdd": 116.07, "humidity": 50.02, "solar": 13.55, "heat_days": 0, "frost_days": 0, "wind": 6.95}, {"year": 2024, "month": 3, "tmean": 19.64, "precip": 6.61, "gdd": 298.78, "humidity": 50.89, "solar": 17.72, "heat_days": 0, "frost_days": 0, "wind": 5.83}, {"year": 2024, "month": 4, "tmean": 25.63, "precip": 13.43, "gdd": 468.59, "humidity": 48.56, "solar": 21.94, "heat_days": 8, "frost_days": 0, "wind": 7.85}, {"year": 2024, "month": 5, "tmean": 30.79, "precip": 11.37, "gdd": 644.16, "humidity": 50.77, "solar": 24.31, "heat_days": 29, "frost_days": 0, "wind": 9.11}, {"year": 2024, "month": 6, "tmean": 33.02, "precip": 158.2, "gdd": 690.23, "humidity": 70.64, "solar": 25.07, "heat_days": 30, "frost_days": 0, "wind": 6.93}, {"year": 2024, "month": 7, "tmean": 31.77, "precip": 177.83, "gdd": 674.87, "humidity": 70.32, "solar": 23.99, "heat_days": 30, "frost_days": 0, "wind": 7.68}, {"year": 2024, "month": 8, "tmean": 27.02, "precip": 5.48, "gdd": 527.67, "humidity": 48.55, "solar": 22.8, "heat_days": 14, "frost_days": 0, "wind": 6.5}, {"year": 2024, "month": 9, "tmean": 21.52, "precip": 18.86, "gdd": 345.71, "humidity": 47.89, "solar": 17.99, "heat_days": 1, "frost_days": 0, "wind": 8.71}, {"year": 2024, "month": 10, "tmean": 15.65, "precip": 10.52, "gdd": 175.5, "humidity": 52.57, "solar": 15.16, "heat_days": 0, "frost_days": 0, "wind": 7.16}, {"year": 2024, "month": 11, "tmean": 11.06, "precip": 9.29, "gdd": 45.48, "humidity": 51.27, "solar": 11.71, "heat_days": 0, "frost_days": 1, "wind": 8.39}, {"year": 2024, "month": 12, "tmean": 9.23, "precip": 8.99, "gdd": 7.7, "humidity": 48.05, "solar": 10.5, "heat_days": 0, "frost_days": 4, "wind": 8.23}], "yield_records": [{"record_id": "F001-2015", "field_id": "F001", "field_name": "Guntur District", "crop": "Wheat", "crop_year": 2015, "actual_yield_t_ha": 4.516, "total_production_mt": 217.66, "mid_season_forecast_t_ha": 4.746, "forecast_error_pct": 5.1, "ndvi_mean_season": 0.642, "ndvi_peak": 0.73, "lai_max": 5.15, "canopy_cover_pct": 61.0, "seasonal_rainfall_mm": 173.3, "irrigation_applied_mm": 338.0, "total_water_input_mm": 511.4, "fertilizer_n_kg_ha": 123.7, "accumulated_gdd": 2142, "heat_stress_days": 2, "frost_days": 6, "mean_tmax_season_c": 26.1, "mean_tmin_season_c": 10.8, "soil_moisture_avg_pct": 21.3, "drought_stress_days": 0, "anomaly_event": "Exceptional Season", "anomaly_severity": null, "market_price_inr_per_qt": 2151, "gross_revenue_inr": 4681323, "net_margin_inr_ha": 73252, "water_use_efficiency_kg_m3": 11.58, "nitrogen_use_efficiency_pct": 74.5, "harvest_moisture_pct": 15.8, "test_weight_kg_hl": 75.4, "grain_protein_pct": 12.3}, {"record_id": "F001-2016", "field_id": "F001", "field_name": "Guntur District", "crop": "Wheat", "crop_year": 2016, "actual_yield_t_ha": 3.773, "total_production_mt": 181.86, "mid_season_forecast_t_ha": 3.741, "forecast_error_pct": 0.86, "ndvi_mean_season": 0.641, "ndvi_peak": 0.734, "lai_max": 4.64, "canopy_cover_pct": 60.9, "seasonal_rainfall_mm": 171.6, "irrigation_applied_mm": 294.6, "total_water_input_mm": 466.2, "fertilizer_n_kg_ha": 121.7, "accumulated_gdd": 2313, "heat_stress_days": 11, "frost_days": 5, "mean_tmax_season_c": 28.4, "mean_tmin_season_c": 13.7, "soil_moisture_avg_pct": 17.6, "drought_stress_days": 7, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 1989, "gross_revenue_inr": 3616655, "net_margin_inr_ha": 49937, "water_use_efficiency_kg_m3": 10.9, "nitrogen_use_efficiency_pct": 63.1, "harvest_moisture_pct": 15.3, "test_weight_kg_hl": 70.8, "grain_protein_pct": 11.4}, {"record_id": "F001-2017", "field_id": "F001", "field_name": "Guntur District", "crop": "Wheat", "crop_year": 2017, "actual_yield_t_ha": 3.533, "total_production_mt": 170.28, "mid_season_forecast_t_ha": 3.422, "forecast_error_pct": 3.13, "ndvi_mean_season": 0.6, "ndvi_peak": 0.674, "lai_max": 4.47, "canopy_cover_pct": 57.0, "seasonal_rainfall_mm": 174.3, "irrigation_applied_mm": 264.8, "total_water_input_mm": 439.1, "fertilizer_n_kg_ha": 123.2, "accumulated_gdd": 2185, "heat_stress_days": 9, "frost_days": 5, "mean_tmax_season_c": 27.9, "mean_tmin_season_c": 15.1, "soil_moisture_avg_pct": 14.3, "drought_stress_days": 15, "anomaly_event": null, "anomaly_severity": "Moderate", "market_price_inr_per_qt": 2041, "gross_revenue_inr": 3475289, "net_margin_inr_ha": 43620, "water_use_efficiency_kg_m3": 11.14, "nitrogen_use_efficiency_pct": 58.5, "harvest_moisture_pct": 14.1, "test_weight_kg_hl": 80.9, "grain_protein_pct": 9.7}, {"record_id": "F001-2018", "field_id": "F001", "field_name": "Guntur District", "crop": "Wheat", "crop_year": 2018, "actual_yield_t_ha": 3.608, "total_production_mt": 173.91, "mid_season_forecast_t_ha": 3.875, "forecast_error_pct": 7.4, "ndvi_mean_season": 0.624, "ndvi_peak": 0.705, "lai_max": 4.88, "canopy_cover_pct": 59.3, "seasonal_rainfall_mm": 171.9, "irrigation_applied_mm": 287.3, "total_water_input_mm": 459.3, "fertilizer_n_kg_ha": 134.3, "accumulated_gdd": 2329, "heat_stress_days": 9, "frost_days": 5, "mean_tmax_season_c": 31.7, "mean_tmin_season_c": 10.3, "soil_moisture_avg_pct": 26.6, "drought_stress_days": 16, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 2207, "gross_revenue_inr": 3837865, "net_margin_inr_ha": 49406, "water_use_efficiency_kg_m3": 10.65, "nitrogen_use_efficiency_pct": 55.7, "harvest_moisture_pct": 15.1, "test_weight_kg_hl": 77.4, "grain_protein_pct": 11.5}, {"record_id": "F001-2019", "field_id": "F001", "field_name": "Guntur District", "crop": "Wheat", "crop_year": 2019, "actual_yield_t_ha": 4.268, "total_production_mt": 205.74, "mid_season_forecast_t_ha": 4.691, "forecast_error_pct": 9.9, "ndvi_mean_season": 0.686, "ndvi_peak": 0.767, "lai_max": 5.6, "canopy_cover_pct": 65.2, "seasonal_rainfall_mm": 143.3, "irrigation_applied_mm": 278.5, "total_water_input_mm": 421.8, "fertilizer_n_kg_ha": 108.5, "accumulated_gdd": 2245, "heat_stress_days": 8, "frost_days": 5, "mean_tmax_season_c": 26.7, "mean_tmin_season_c": 15.9, "soil_moisture_avg_pct": 19.8, "drought_stress_days": 19, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 2276, "gross_revenue_inr": 4681977, "net_margin_inr_ha": 70149, "water_use_efficiency_kg_m3": 13.28, "nitrogen_use_efficiency_pct": 78.3, "harvest_moisture_pct": 17.2, "test_weight_kg_hl": 79.4, "grain_protein_pct": 12.3}, {"record_id": "F001-2020", "field_id": "F001", "field_name": "Guntur District", "crop": "Wheat", "crop_year": 2020, "actual_yield_t_ha": 2.642, "total_production_mt": 127.33, "mid_season_forecast_t_ha": 2.728, "forecast_error_pct": 3.29, "ndvi_mean_season": 0.53, "ndvi_peak": 0.609, "lai_max": 3.78, "canopy_cover_pct": 50.4, "seasonal_rainfall_mm": 144.9, "irrigation_applied_mm": 264.8, "total_water_input_mm": 409.7, "fertilizer_n_kg_ha": 78.7, "accumulated_gdd": 2266, "heat_stress_days": 1, "frost_days": 7, "mean_tmax_season_c": 26.1, "mean_tmin_season_c": 14.5, "soil_moisture_avg_pct": 23.5, "drought_stress_days": 3, "anomaly_event": "Fungal Disease", "anomaly_severity": "Severe", "market_price_inr_per_qt": 1939, "gross_revenue_inr": 2468701, "net_margin_inr_ha": 20030, "water_use_efficiency_kg_m3": 8.57, "nitrogen_use_efficiency_pct": 62.0, "harvest_moisture_pct": 12.9, "test_weight_kg_hl": 79.9, "grain_protein_pct": 11.1}, {"record_id": "F001-2021", "field_id": "F001", "field_name": "Guntur District", "crop": "Wheat", "crop_year": 2021, "actual_yield_t_ha": 4.14, "total_production_mt": 199.53, "mid_season_forecast_t_ha": 4.306, "forecast_error_pct": 4.03, "ndvi_mean_season": 0.601, "ndvi_peak": 0.685, "lai_max": 4.13, "canopy_cover_pct": 57.1, "seasonal_rainfall_mm": 170.2, "irrigation_applied_mm": 354.1, "total_water_input_mm": 524.2, "fertilizer_n_kg_ha": 114.2, "accumulated_gdd": 2167, "heat_stress_days": 10, "frost_days": 0, "mean_tmax_season_c": 30.1, "mean_tmin_season_c": 12.5, "soil_moisture_avg_pct": 25.1, "drought_stress_days": 15, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 1906, "gross_revenue_inr": 3802363, "net_margin_inr_ha": 52082, "water_use_efficiency_kg_m3": 10.22, "nitrogen_use_efficiency_pct": 72.9, "harvest_moisture_pct": 15.0, "test_weight_kg_hl": 71.4, "grain_protein_pct": 11.8}, {"record_id": "F001-2022", "field_id": "F001", "field_name": "Guntur District", "crop": "Wheat", "crop_year": 2022, "actual_yield_t_ha": 4.199, "total_production_mt": 202.4, "mid_season_forecast_t_ha": 3.94, "forecast_error_pct": 6.18, "ndvi_mean_season": 0.605, "ndvi_peak": 0.716, "lai_max": 4.39, "canopy_cover_pct": 57.5, "seasonal_rainfall_mm": 233.9, "irrigation_applied_mm": 204.7, "total_water_input_mm": 438.6, "fertilizer_n_kg_ha": 113.9, "accumulated_gdd": 2182, "heat_stress_days": 5, "frost_days": 7, "mean_tmax_season_c": 27.2, "mean_tmin_season_c": 14.5, "soil_moisture_avg_pct": 25.4, "drought_stress_days": 11, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 2028, "gross_revenue_inr": 4104768, "net_margin_inr_ha": 54293, "water_use_efficiency_kg_m3": 15.28, "nitrogen_use_efficiency_pct": 74.1, "harvest_moisture_pct": 14.0, "test_weight_kg_hl": 76.9, "grain_protein_pct": 10.9}, {"record_id": "F001-2023", "field_id": "F001", "field_name": "Guntur District", "crop": "Wheat", "crop_year": 2023, "actual_yield_t_ha": 4.224, "total_production_mt": 203.61, "mid_season_forecast_t_ha": 4.148, "forecast_error_pct": 1.81, "ndvi_mean_season": 0.605, "ndvi_peak": 0.684, "lai_max": 4.26, "canopy_cover_pct": 57.4, "seasonal_rainfall_mm": 160.2, "irrigation_applied_mm": 220.3, "total_water_input_mm": 380.4, "fertilizer_n_kg_ha": 112.7, "accumulated_gdd": 2148, "heat_stress_days": 10, "frost_days": 1, "mean_tmax_season_c": 31.2, "mean_tmin_season_c": 12.7, "soil_moisture_avg_pct": 27.1, "drought_stress_days": 13, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 2123, "gross_revenue_inr": 4321627, "net_margin_inr_ha": 64061, "water_use_efficiency_kg_m3": 15.74, "nitrogen_use_efficiency_pct": 75.2, "harvest_moisture_pct": 13.6, "test_weight_kg_hl": 82.6, "grain_protein_pct": 12.1}, {"record_id": "F001-2024", "field_id": "F001", "field_name": "Guntur District", "crop": "Wheat", "crop_year": 2024, "actual_yield_t_ha": 4.343, "total_production_mt": 209.35, "mid_season_forecast_t_ha": 4.318, "forecast_error_pct": 0.59, "ndvi_mean_season": 0.675, "ndvi_peak": 0.746, "lai_max": 5.23, "canopy_cover_pct": 64.2, "seasonal_rainfall_mm": 150.7, "irrigation_applied_mm": 370.5, "total_water_input_mm": 521.3, "fertilizer_n_kg_ha": 97.8, "accumulated_gdd": 2273, "heat_stress_days": 9, "frost_days": 6, "mean_tmax_season_c": 24.7, "mean_tmin_season_c": 12.1, "soil_moisture_avg_pct": 23.9, "drought_stress_days": 18, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 2024, "gross_revenue_inr": 4238194, "net_margin_inr_ha": 61148, "water_use_efficiency_kg_m3": 10.45, "nitrogen_use_efficiency_pct": 86.5, "harvest_moisture_pct": 15.8, "test_weight_kg_hl": 76.0, "grain_protein_pct": 10.9}, {"record_id": "F002-2015", "field_id": "F002", "field_name": "Prakasam District", "crop": "Maize", "crop_year": 2015, "actual_yield_t_ha": 4.913, "total_production_mt": 155.75, "mid_season_forecast_t_ha": 5.106, "forecast_error_pct": 3.93, "ndvi_mean_season": 0.54, "ndvi_peak": 0.652, "lai_max": 3.97, "canopy_cover_pct": 51.3, "seasonal_rainfall_mm": 545.0, "irrigation_applied_mm": 160.1, "total_water_input_mm": 705.1, "fertilizer_n_kg_ha": 118.1, "accumulated_gdd": 1611, "heat_stress_days": 12, "frost_days": 0, "mean_tmax_season_c": 25.3, "mean_tmin_season_c": 15.7, "soil_moisture_avg_pct": 29.7, "drought_stress_days": 17, "anomaly_event": null, "anomaly_severity": "Moderate", "market_price_inr_per_qt": 1651, "gross_revenue_inr": 2571827, "net_margin_inr_ha": 54377, "water_use_efficiency_kg_m3": 15.18, "nitrogen_use_efficiency_pct": 88.3, "harvest_moisture_pct": 12.9, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F002-2016", "field_id": "F002", "field_name": "Prakasam District", "crop": "Maize", "crop_year": 2016, "actual_yield_t_ha": 6.301, "total_production_mt": 199.74, "mid_season_forecast_t_ha": 6.344, "forecast_error_pct": 0.69, "ndvi_mean_season": 0.61, "ndvi_peak": 0.679, "lai_max": 4.98, "canopy_cover_pct": 58.0, "seasonal_rainfall_mm": 476.3, "irrigation_applied_mm": 109.7, "total_water_input_mm": 586.0, "fertilizer_n_kg_ha": 135.7, "accumulated_gdd": 1549, "heat_stress_days": 2, "frost_days": 0, "mean_tmax_season_c": 25.9, "mean_tmin_season_c": 14.7, "soil_moisture_avg_pct": 17.6, "drought_stress_days": 18, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 1964, "gross_revenue_inr": 3921884, "net_margin_inr_ha": 95235, "water_use_efficiency_kg_m3": 24.95, "nitrogen_use_efficiency_pct": 100.0, "harvest_moisture_pct": 14.5, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F002-2017", "field_id": "F002", "field_name": "Prakasam District", "crop": "Maize", "crop_year": 2017, "actual_yield_t_ha": 5.921, "total_production_mt": 187.69, "mid_season_forecast_t_ha": 6.599, "forecast_error_pct": 11.46, "ndvi_mean_season": 0.606, "ndvi_peak": 0.702, "lai_max": 3.89, "canopy_cover_pct": 57.5, "seasonal_rainfall_mm": 422.3, "irrigation_applied_mm": 96.2, "total_water_input_mm": 518.6, "fertilizer_n_kg_ha": 106.9, "accumulated_gdd": 1535, "heat_stress_days": 1, "frost_days": 0, "mean_tmax_season_c": 26.4, "mean_tmin_season_c": 11.8, "soil_moisture_avg_pct": 21.8, "drought_stress_days": 13, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 1872, "gross_revenue_inr": 3514406, "net_margin_inr_ha": 86333, "water_use_efficiency_kg_m3": 26.56, "nitrogen_use_efficiency_pct": 100.0, "harvest_moisture_pct": 12.0, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F002-2018", "field_id": "F002", "field_name": "Prakasam District", "crop": "Maize", "crop_year": 2018, "actual_yield_t_ha": 6.205, "total_production_mt": 196.69, "mid_season_forecast_t_ha": 5.469, "forecast_error_pct": 11.86, "ndvi_mean_season": 0.657, "ndvi_peak": 0.719, "lai_max": 5.03, "canopy_cover_pct": 62.4, "seasonal_rainfall_mm": 570.1, "irrigation_applied_mm": 219.2, "total_water_input_mm": 789.3, "fertilizer_n_kg_ha": 111.3, "accumulated_gdd": 1518, "heat_stress_days": 1, "frost_days": 0, "mean_tmax_season_c": 30.1, "mean_tmin_season_c": 17.3, "soil_moisture_avg_pct": 28.4, "drought_stress_days": 5, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 1906, "gross_revenue_inr": 3749565, "net_margin_inr_ha": 87221, "water_use_efficiency_kg_m3": 15.9, "nitrogen_use_efficiency_pct": 100.0, "harvest_moisture_pct": 13.6, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F002-2019", "field_id": "F002", "field_name": "Prakasam District", "crop": "Maize", "crop_year": 2019, "actual_yield_t_ha": 5.577, "total_production_mt": 176.79, "mid_season_forecast_t_ha": 5.751, "forecast_error_pct": 3.12, "ndvi_mean_season": 0.633, "ndvi_peak": 0.698, "lai_max": 4.4, "canopy_cover_pct": 60.1, "seasonal_rainfall_mm": 434.4, "irrigation_applied_mm": 234.9, "total_water_input_mm": 669.3, "fertilizer_n_kg_ha": 118.6, "accumulated_gdd": 1620, "heat_stress_days": 8, "frost_days": 0, "mean_tmax_season_c": 29.0, "mean_tmin_season_c": 13.4, "soil_moisture_avg_pct": 24.9, "drought_stress_days": 12, "anomaly_event": null, "anomaly_severity": "Moderate", "market_price_inr_per_qt": 1512, "gross_revenue_inr": 2672940, "net_margin_inr_ha": 56410, "water_use_efficiency_kg_m3": 15.27, "nitrogen_use_efficiency_pct": 99.9, "harvest_moisture_pct": 12.7, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F002-2020", "field_id": "F002", "field_name": "Prakasam District", "crop": "Maize", "crop_year": 2020, "actual_yield_t_ha": 3.87, "total_production_mt": 122.67, "mid_season_forecast_t_ha": 3.908, "forecast_error_pct": 0.98, "ndvi_mean_season": 0.538, "ndvi_peak": 0.622, "lai_max": 4.35, "canopy_cover_pct": 51.1, "seasonal_rainfall_mm": 411.4, "irrigation_applied_mm": 60.6, "total_water_input_mm": 472.0, "fertilizer_n_kg_ha": 104.6, "accumulated_gdd": 1352, "heat_stress_days": 3, "frost_days": 0, "mean_tmax_season_c": 29.8, "mean_tmin_season_c": 15.1, "soil_moisture_avg_pct": 28.5, "drought_stress_days": 18, "anomaly_event": "Hailstorm", "anomaly_severity": "Severe", "market_price_inr_per_qt": 1952, "gross_revenue_inr": 2395073, "net_margin_inr_ha": 50881, "water_use_efficiency_kg_m3": 21.03, "nitrogen_use_efficiency_pct": 77.0, "harvest_moisture_pct": 16.3, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F002-2021", "field_id": "F002", "field_name": "Prakasam District", "crop": "Maize", "crop_year": 2021, "actual_yield_t_ha": 6.037, "total_production_mt": 191.36, "mid_season_forecast_t_ha": 5.817, "forecast_error_pct": 3.63, "ndvi_mean_season": 0.557, "ndvi_peak": 0.634, "lai_max": 4.36, "canopy_cover_pct": 52.9, "seasonal_rainfall_mm": 572.7, "irrigation_applied_mm": 125.1, "total_water_input_mm": 697.8, "fertilizer_n_kg_ha": 122.9, "accumulated_gdd": 1424, "heat_stress_days": 10, "frost_days": 0, "mean_tmax_season_c": 25.7, "mean_tmin_season_c": 14.4, "soil_moisture_avg_pct": 22.2, "drought_stress_days": 17, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 1841, "gross_revenue_inr": 3523257, "net_margin_inr_ha": 82396, "water_use_efficiency_kg_m3": 20.33, "nitrogen_use_efficiency_pct": 100.0, "harvest_moisture_pct": 15.1, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F002-2022", "field_id": "F002", "field_name": "Prakasam District", "crop": "Maize", "crop_year": 2022, "actual_yield_t_ha": 5.848, "total_production_mt": 185.38, "mid_season_forecast_t_ha": 5.937, "forecast_error_pct": 1.53, "ndvi_mean_season": 0.614, "ndvi_peak": 0.714, "lai_max": 4.49, "canopy_cover_pct": 58.3, "seasonal_rainfall_mm": 603.3, "irrigation_applied_mm": 72.8, "total_water_input_mm": 676.1, "fertilizer_n_kg_ha": 111.9, "accumulated_gdd": 1515, "heat_stress_days": 12, "frost_days": 0, "mean_tmax_season_c": 25.5, "mean_tmin_season_c": 13.8, "soil_moisture_avg_pct": 36.2, "drought_stress_days": 16, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 1890, "gross_revenue_inr": 3504208, "net_margin_inr_ha": 84210, "water_use_efficiency_kg_m3": 23.05, "nitrogen_use_efficiency_pct": 100.0, "harvest_moisture_pct": 9.9, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F002-2023", "field_id": "F002", "field_name": "Prakasam District", "crop": "Maize", "crop_year": 2023, "actual_yield_t_ha": 8.168, "total_production_mt": 258.94, "mid_season_forecast_t_ha": 8.965, "forecast_error_pct": 9.75, "ndvi_mean_season": 0.716, "ndvi_peak": 0.8, "lai_max": 5.21, "canopy_cover_pct": 68.0, "seasonal_rainfall_mm": 456.7, "irrigation_applied_mm": 134.7, "total_water_input_mm": 591.4, "fertilizer_n_kg_ha": 98.6, "accumulated_gdd": 1385, "heat_stress_days": 2, "frost_days": 0, "mean_tmax_season_c": 32.2, "mean_tmin_season_c": 17.0, "soil_moisture_avg_pct": 35.0, "drought_stress_days": 14, "anomaly_event": "Exceptional Season", "anomaly_severity": null, "market_price_inr_per_qt": 1878, "gross_revenue_inr": 4861892, "net_margin_inr_ha": 125710, "water_use_efficiency_kg_m3": 30.06, "nitrogen_use_efficiency_pct": 100.0, "harvest_moisture_pct": 13.8, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F002-2024", "field_id": "F002", "field_name": "Prakasam District", "crop": "Maize", "crop_year": 2024, "actual_yield_t_ha": 5.617, "total_production_mt": 178.06, "mid_season_forecast_t_ha": 5.474, "forecast_error_pct": 2.54, "ndvi_mean_season": 0.603, "ndvi_peak": 0.667, "lai_max": 4.17, "canopy_cover_pct": 57.3, "seasonal_rainfall_mm": 498.2, "irrigation_applied_mm": 151.0, "total_water_input_mm": 649.2, "fertilizer_n_kg_ha": 140.3, "accumulated_gdd": 1469, "heat_stress_days": 6, "frost_days": 0, "mean_tmax_season_c": 27.6, "mean_tmin_season_c": 16.1, "soil_moisture_avg_pct": 18.9, "drought_stress_days": 6, "anomaly_event": null, "anomaly_severity": "Moderate", "market_price_inr_per_qt": 1866, "gross_revenue_inr": 3321846, "net_margin_inr_ha": 72754, "water_use_efficiency_kg_m3": 18.69, "nitrogen_use_efficiency_pct": 87.1, "harvest_moisture_pct": 16.5, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F003-2015", "field_id": "F003", "field_name": "Kadapa District", "crop": "Soybean", "crop_year": 2015, "actual_yield_t_ha": 2.415, "total_production_mt": 53.38, "mid_season_forecast_t_ha": 2.409, "forecast_error_pct": 0.24, "ndvi_mean_season": 0.651, "ndvi_peak": 0.716, "lai_max": 4.93, "canopy_cover_pct": 61.9, "seasonal_rainfall_mm": 494.4, "irrigation_applied_mm": 153.9, "total_water_input_mm": 648.4, "fertilizer_n_kg_ha": 105.8, "accumulated_gdd": 1532, "heat_stress_days": 2, "frost_days": 0, "mean_tmax_season_c": 30.3, "mean_tmin_season_c": 17.0, "soil_moisture_avg_pct": 31.1, "drought_stress_days": 15, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 3821, "gross_revenue_inr": 2039776, "net_margin_inr_ha": 62354, "water_use_efficiency_kg_m3": 7.99, "nitrogen_use_efficiency_pct": 44.0, "harvest_moisture_pct": 10.4, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F003-2016", "field_id": "F003", "field_name": "Kadapa District", "crop": "Soybean", "crop_year": 2016, "actual_yield_t_ha": 2.603, "total_production_mt": 57.52, "mid_season_forecast_t_ha": 2.776, "forecast_error_pct": 6.67, "ndvi_mean_season": 0.643, "ndvi_peak": 0.694, "lai_max": 4.31, "canopy_cover_pct": 61.1, "seasonal_rainfall_mm": 522.5, "irrigation_applied_mm": 162.8, "total_water_input_mm": 685.3, "fertilizer_n_kg_ha": 116.3, "accumulated_gdd": 1339, "heat_stress_days": 5, "frost_days": 0, "mean_tmax_season_c": 27.6, "mean_tmin_season_c": 7.9, "soil_moisture_avg_pct": 12.8, "drought_stress_days": 4, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 3723, "gross_revenue_inr": 2141283, "net_margin_inr_ha": 71748, "water_use_efficiency_kg_m3": 8.14, "nitrogen_use_efficiency_pct": 44.0, "harvest_moisture_pct": 13.3, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F003-2017", "field_id": "F003", "field_name": "Kadapa District", "crop": "Soybean", "crop_year": 2017, "actual_yield_t_ha": 2.695, "total_production_mt": 59.57, "mid_season_forecast_t_ha": 3.014, "forecast_error_pct": 11.83, "ndvi_mean_season": 0.648, "ndvi_peak": 0.723, "lai_max": 4.79, "canopy_cover_pct": 61.5, "seasonal_rainfall_mm": 509.7, "irrigation_applied_mm": 162.3, "total_water_input_mm": 672.1, "fertilizer_n_kg_ha": 101.0, "accumulated_gdd": 1403, "heat_stress_days": 3, "frost_days": 0, "mean_tmax_season_c": 26.5, "mean_tmin_season_c": 15.8, "soil_moisture_avg_pct": 20.5, "drought_stress_days": 10, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 3863, "gross_revenue_inr": 2301108, "net_margin_inr_ha": 74369, "water_use_efficiency_kg_m3": 8.55, "nitrogen_use_efficiency_pct": 50.8, "harvest_moisture_pct": 12.2, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F003-2018", "field_id": "F003", "field_name": "Kadapa District", "crop": "Soybean", "crop_year": 2018, "actual_yield_t_ha": 2.493, "total_production_mt": 55.1, "mid_season_forecast_t_ha": 2.582, "forecast_error_pct": 3.57, "ndvi_mean_season": 0.636, "ndvi_peak": 0.723, "lai_max": 4.21, "canopy_cover_pct": 60.4, "seasonal_rainfall_mm": 387.9, "irrigation_applied_mm": 166.2, "total_water_input_mm": 554.2, "fertilizer_n_kg_ha": 132.6, "accumulated_gdd": 1416, "heat_stress_days": 11, "frost_days": 0, "mean_tmax_season_c": 31.5, "mean_tmin_season_c": 17.0, "soil_moisture_avg_pct": 21.0, "drought_stress_days": 5, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 3684, "gross_revenue_inr": 2029819, "net_margin_inr_ha": 61215, "water_use_efficiency_kg_m3": 8.82, "nitrogen_use_efficiency_pct": 38.0, "harvest_moisture_pct": 17.1, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F003-2019", "field_id": "F003", "field_name": "Kadapa District", "crop": "Soybean", "crop_year": 2019, "actual_yield_t_ha": 2.609, "total_production_mt": 57.67, "mid_season_forecast_t_ha": 2.926, "forecast_error_pct": 12.13, "ndvi_mean_season": 0.634, "ndvi_peak": 0.73, "lai_max": 4.58, "canopy_cover_pct": 60.2, "seasonal_rainfall_mm": 494.5, "irrigation_applied_mm": 203.5, "total_water_input_mm": 698.0, "fertilizer_n_kg_ha": 134.6, "accumulated_gdd": 1436, "heat_stress_days": 11, "frost_days": 0, "mean_tmax_season_c": 27.9, "mean_tmin_season_c": 15.2, "soil_moisture_avg_pct": 23.8, "drought_stress_days": 15, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 3539, "gross_revenue_inr": 2040730, "net_margin_inr_ha": 58586, "water_use_efficiency_kg_m3": 7.42, "nitrogen_use_efficiency_pct": 39.3, "harvest_moisture_pct": 14.2, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F003-2020", "field_id": "F003", "field_name": "Kadapa District", "crop": "Soybean", "crop_year": 2020, "actual_yield_t_ha": 2.556, "total_production_mt": 56.49, "mid_season_forecast_t_ha": 2.792, "forecast_error_pct": 9.25, "ndvi_mean_season": 0.605, "ndvi_peak": 0.673, "lai_max": 4.89, "canopy_cover_pct": 57.5, "seasonal_rainfall_mm": 388.4, "irrigation_applied_mm": 189.8, "total_water_input_mm": 578.2, "fertilizer_n_kg_ha": 136.8, "accumulated_gdd": 1549, "heat_stress_days": 12, "frost_days": 0, "mean_tmax_season_c": 25.9, "mean_tmin_season_c": 14.8, "soil_moisture_avg_pct": 26.6, "drought_stress_days": 19, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 3711, "gross_revenue_inr": 2096022, "net_margin_inr_ha": 62752, "water_use_efficiency_kg_m3": 8.34, "nitrogen_use_efficiency_pct": 38.0, "harvest_moisture_pct": 12.9, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F003-2021", "field_id": "F003", "field_name": "Kadapa District", "crop": "Soybean", "crop_year": 2021, "actual_yield_t_ha": 2.305, "total_production_mt": 50.94, "mid_season_forecast_t_ha": 2.177, "forecast_error_pct": 5.57, "ndvi_mean_season": 0.631, "ndvi_peak": 0.691, "lai_max": 4.84, "canopy_cover_pct": 59.9, "seasonal_rainfall_mm": 551.1, "irrigation_applied_mm": 151.1, "total_water_input_mm": 702.1, "fertilizer_n_kg_ha": 107.3, "accumulated_gdd": 1507, "heat_stress_days": 6, "frost_days": 0, "mean_tmax_season_c": 27.0, "mean_tmin_season_c": 13.0, "soil_moisture_avg_pct": 20.6, "drought_stress_days": 0, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 3778, "gross_revenue_inr": 1924596, "net_margin_inr_ha": 56052, "water_use_efficiency_kg_m3": 7.29, "nitrogen_use_efficiency_pct": 41.5, "harvest_moisture_pct": 17.7, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F003-2022", "field_id": "F003", "field_name": "Kadapa District", "crop": "Soybean", "crop_year": 2022, "actual_yield_t_ha": 2.643, "total_production_mt": 58.42, "mid_season_forecast_t_ha": 2.995, "forecast_error_pct": 13.3, "ndvi_mean_season": 0.683, "ndvi_peak": 0.762, "lai_max": 4.92, "canopy_cover_pct": 64.9, "seasonal_rainfall_mm": 368.2, "irrigation_applied_mm": 224.6, "total_water_input_mm": 592.9, "fertilizer_n_kg_ha": 110.1, "accumulated_gdd": 1288, "heat_stress_days": 8, "frost_days": 0, "mean_tmax_season_c": 28.5, "mean_tmin_season_c": 13.9, "soil_moisture_avg_pct": 24.7, "drought_stress_days": 5, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 3825, "gross_revenue_inr": 2234812, "net_margin_inr_ha": 68448, "water_use_efficiency_kg_m3": 7.89, "nitrogen_use_efficiency_pct": 46.7, "harvest_moisture_pct": 13.0, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F003-2023", "field_id": "F003", "field_name": "Kadapa District", "crop": "Soybean", "crop_year": 2023, "actual_yield_t_ha": 2.905, "total_production_mt": 64.21, "mid_season_forecast_t_ha": 2.741, "forecast_error_pct": 5.66, "ndvi_mean_season": 0.643, "ndvi_peak": 0.724, "lai_max": 5.0, "canopy_cover_pct": 61.1, "seasonal_rainfall_mm": 542.8, "irrigation_applied_mm": 146.9, "total_water_input_mm": 689.7, "fertilizer_n_kg_ha": 109.8, "accumulated_gdd": 1430, "heat_stress_days": 3, "frost_days": 0, "mean_tmax_season_c": 33.5, "mean_tmin_season_c": 17.0, "soil_moisture_avg_pct": 26.5, "drought_stress_days": 3, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 3601, "gross_revenue_inr": 2312194, "net_margin_inr_ha": 76283, "water_use_efficiency_kg_m3": 9.38, "nitrogen_use_efficiency_pct": 51.4, "harvest_moisture_pct": 13.6, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F003-2024", "field_id": "F003", "field_name": "Kadapa District", "crop": "Soybean", "crop_year": 2024, "actual_yield_t_ha": 2.892, "total_production_mt": 63.91, "mid_season_forecast_t_ha": 3.083, "forecast_error_pct": 6.6, "ndvi_mean_season": 0.615, "ndvi_peak": 0.727, "lai_max": 4.59, "canopy_cover_pct": 58.5, "seasonal_rainfall_mm": 455.8, "irrigation_applied_mm": 178.4, "total_water_input_mm": 634.1, "fertilizer_n_kg_ha": 136.3, "accumulated_gdd": 1502, "heat_stress_days": 1, "frost_days": 0, "mean_tmax_season_c": 29.5, "mean_tmin_season_c": 16.2, "soil_moisture_avg_pct": 25.2, "drought_stress_days": 4, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 3858, "gross_revenue_inr": 2466014, "net_margin_inr_ha": 80051, "water_use_efficiency_kg_m3": 9.18, "nitrogen_use_efficiency_pct": 43.1, "harvest_moisture_pct": 11.8, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F004-2015", "field_id": "F004", "field_name": "Alluri Sitarama Raju District", "crop": "Rice", "crop_year": 2015, "actual_yield_t_ha": 4.427, "total_production_mt": 244.84, "mid_season_forecast_t_ha": 4.086, "forecast_error_pct": 7.72, "ndvi_mean_season": 0.579, "ndvi_peak": 0.671, "lai_max": 5.11, "canopy_cover_pct": 55.0, "seasonal_rainfall_mm": 461.1, "irrigation_applied_mm": 293.9, "total_water_input_mm": 755.0, "fertilizer_n_kg_ha": 124.4, "accumulated_gdd": 1617, "heat_stress_days": 4, "frost_days": 0, "mean_tmax_season_c": 28.8, "mean_tmin_season_c": 14.2, "soil_moisture_avg_pct": 26.5, "drought_stress_days": 13, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 2067, "gross_revenue_inr": 5059670, "net_margin_inr_ha": 62513, "water_use_efficiency_kg_m3": 10.24, "nitrogen_use_efficiency_pct": 69.7, "harvest_moisture_pct": 14.9, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F004-2016", "field_id": "F004", "field_name": "Alluri Sitarama Raju District", "crop": "Rice", "crop_year": 2016, "actual_yield_t_ha": 5.239, "total_production_mt": 289.74, "mid_season_forecast_t_ha": 5.268, "forecast_error_pct": 0.54, "ndvi_mean_season": 0.641, "ndvi_peak": 0.734, "lai_max": 5.14, "canopy_cover_pct": 60.9, "seasonal_rainfall_mm": 359.3, "irrigation_applied_mm": 320.8, "total_water_input_mm": 680.1, "fertilizer_n_kg_ha": 120.3, "accumulated_gdd": 1834, "heat_stress_days": 7, "frost_days": 0, "mean_tmax_season_c": 24.1, "mean_tmin_season_c": 15.8, "soil_moisture_avg_pct": 14.8, "drought_stress_days": 5, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 2201, "gross_revenue_inr": 6377394, "net_margin_inr_ha": 87092, "water_use_efficiency_kg_m3": 12.22, "nitrogen_use_efficiency_pct": 84.6, "harvest_moisture_pct": 13.4, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F004-2017", "field_id": "F004", "field_name": "Alluri Sitarama Raju District", "crop": "Rice", "crop_year": 2017, "actual_yield_t_ha": 5.826, "total_production_mt": 322.2, "mid_season_forecast_t_ha": 5.576, "forecast_error_pct": 4.3, "ndvi_mean_season": 0.668, "ndvi_peak": 0.755, "lai_max": 3.94, "canopy_cover_pct": 63.5, "seasonal_rainfall_mm": 595.1, "irrigation_applied_mm": 245.3, "total_water_input_mm": 840.4, "fertilizer_n_kg_ha": 115.7, "accumulated_gdd": 1750, "heat_stress_days": 0, "frost_days": 0, "mean_tmax_season_c": 26.4, "mean_tmin_season_c": 12.0, "soil_moisture_avg_pct": 17.3, "drought_stress_days": 2, "anomaly_event": "Exceptional Season", "anomaly_severity": null, "market_price_inr_per_qt": 1993, "gross_revenue_inr": 6422561, "net_margin_inr_ha": 91740, "water_use_efficiency_kg_m3": 13.75, "nitrogen_use_efficiency_pct": 97.0, "harvest_moisture_pct": 13.8, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F004-2018", "field_id": "F004", "field_name": "Alluri Sitarama Raju District", "crop": "Rice", "crop_year": 2018, "actual_yield_t_ha": 5.165, "total_production_mt": 285.63, "mid_season_forecast_t_ha": 5.7, "forecast_error_pct": 10.35, "ndvi_mean_season": 0.603, "ndvi_peak": 0.667, "lai_max": 5.02, "canopy_cover_pct": 57.3, "seasonal_rainfall_mm": 415.3, "irrigation_applied_mm": 359.0, "total_water_input_mm": 774.3, "fertilizer_n_kg_ha": 116.8, "accumulated_gdd": 1721, "heat_stress_days": 10, "frost_days": 0, "mean_tmax_season_c": 24.2, "mean_tmin_season_c": 10.8, "soil_moisture_avg_pct": 26.7, "drought_stress_days": 9, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 2125, "gross_revenue_inr": 6070044, "net_margin_inr_ha": 82668, "water_use_efficiency_kg_m3": 10.68, "nitrogen_use_efficiency_pct": 85.3, "harvest_moisture_pct": 12.9, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F004-2019", "field_id": "F004", "field_name": "Alluri Sitarama Raju District", "crop": "Rice", "crop_year": 2019, "actual_yield_t_ha": 4.511, "total_production_mt": 249.44, "mid_season_forecast_t_ha": 4.298, "forecast_error_pct": 4.71, "ndvi_mean_season": 0.585, "ndvi_peak": 0.685, "lai_max": 4.64, "canopy_cover_pct": 55.6, "seasonal_rainfall_mm": 484.1, "irrigation_applied_mm": 300.4, "total_water_input_mm": 784.5, "fertilizer_n_kg_ha": 98.7, "accumulated_gdd": 1801, "heat_stress_days": 5, "frost_days": 0, "mean_tmax_season_c": 24.6, "mean_tmin_season_c": 11.1, "soil_moisture_avg_pct": 17.9, "drought_stress_days": 17, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 2053, "gross_revenue_inr": 5121428, "net_margin_inr_ha": 61391, "water_use_efficiency_kg_m3": 10.12, "nitrogen_use_efficiency_pct": 84.7, "harvest_moisture_pct": 14.7, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F004-2020", "field_id": "F004", "field_name": "Alluri Sitarama Raju District", "crop": "Rice", "crop_year": 2020, "actual_yield_t_ha": 4.963, "total_production_mt": 274.44, "mid_season_forecast_t_ha": 4.831, "forecast_error_pct": 2.65, "ndvi_mean_season": 0.581, "ndvi_peak": 0.695, "lai_max": 3.76, "canopy_cover_pct": 55.2, "seasonal_rainfall_mm": 466.8, "irrigation_applied_mm": 274.6, "total_water_input_mm": 741.4, "fertilizer_n_kg_ha": 100.5, "accumulated_gdd": 1799, "heat_stress_days": 6, "frost_days": 0, "mean_tmax_season_c": 26.2, "mean_tmin_season_c": 15.0, "soil_moisture_avg_pct": 29.5, "drought_stress_days": 0, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 1811, "gross_revenue_inr": 4969400, "net_margin_inr_ha": 56429, "water_use_efficiency_kg_m3": 11.97, "nitrogen_use_efficiency_pct": 91.9, "harvest_moisture_pct": 11.7, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F004-2021", "field_id": "F004", "field_name": "Alluri Sitarama Raju District", "crop": "Rice", "crop_year": 2021, "actual_yield_t_ha": 5.452, "total_production_mt": 301.51, "mid_season_forecast_t_ha": 5.21, "forecast_error_pct": 4.44, "ndvi_mean_season": 0.641, "ndvi_peak": 0.713, "lai_max": 4.6, "canopy_cover_pct": 60.9, "seasonal_rainfall_mm": 439.5, "irrigation_applied_mm": 274.9, "total_water_input_mm": 714.4, "fertilizer_n_kg_ha": 93.2, "accumulated_gdd": 1803, "heat_stress_days": 12, "frost_days": 0, "mean_tmax_season_c": 21.5, "mean_tmin_season_c": 15.5, "soil_moisture_avg_pct": 35.7, "drought_stress_days": 5, "anomaly_event": "Exceptional Season", "anomaly_severity": null, "market_price_inr_per_qt": 2045, "gross_revenue_inr": 6167031, "net_margin_inr_ha": 85014, "water_use_efficiency_kg_m3": 13.4, "nitrogen_use_efficiency_pct": 100.0, "harvest_moisture_pct": 13.6, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F004-2022", "field_id": "F004", "field_name": "Alluri Sitarama Raju District", "crop": "Rice", "crop_year": 2022, "actual_yield_t_ha": 4.39, "total_production_mt": 242.79, "mid_season_forecast_t_ha": 4.529, "forecast_error_pct": 3.15, "ndvi_mean_season": 0.616, "ndvi_peak": 0.71, "lai_max": 4.53, "canopy_cover_pct": 58.5, "seasonal_rainfall_mm": 642.3, "irrigation_applied_mm": 264.7, "total_water_input_mm": 907.0, "fertilizer_n_kg_ha": 112.1, "accumulated_gdd": 1778, "heat_stress_days": 7, "frost_days": 0, "mean_tmax_season_c": 25.0, "mean_tmin_season_c": 17.3, "soil_moisture_avg_pct": 29.3, "drought_stress_days": 19, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 2149, "gross_revenue_inr": 5217740, "net_margin_inr_ha": 61429, "water_use_efficiency_kg_m3": 9.6, "nitrogen_use_efficiency_pct": 74.9, "harvest_moisture_pct": 14.9, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F004-2023", "field_id": "F004", "field_name": "Alluri Sitarama Raju District", "crop": "Rice", "crop_year": 2023, "actual_yield_t_ha": 5.375, "total_production_mt": 297.23, "mid_season_forecast_t_ha": 5.274, "forecast_error_pct": 1.88, "ndvi_mean_season": 0.678, "ndvi_peak": 0.755, "lai_max": 4.52, "canopy_cover_pct": 64.4, "seasonal_rainfall_mm": 540.8, "irrigation_applied_mm": 208.1, "total_water_input_mm": 748.8, "fertilizer_n_kg_ha": 120.6, "accumulated_gdd": 1565, "heat_stress_days": 11, "frost_days": 0, "mean_tmax_season_c": 31.6, "mean_tmin_season_c": 16.7, "soil_moisture_avg_pct": 20.8, "drought_stress_days": 7, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 2323, "gross_revenue_inr": 6904985, "net_margin_inr_ha": 109814, "water_use_efficiency_kg_m3": 14.51, "nitrogen_use_efficiency_pct": 86.6, "harvest_moisture_pct": 13.9, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F004-2024", "field_id": "F004", "field_name": "Alluri Sitarama Raju District", "crop": "Rice", "crop_year": 2024, "actual_yield_t_ha": 3.061, "total_production_mt": 169.27, "mid_season_forecast_t_ha": 3.133, "forecast_error_pct": 2.34, "ndvi_mean_season": 0.586, "ndvi_peak": 0.665, "lai_max": 4.13, "canopy_cover_pct": 55.7, "seasonal_rainfall_mm": 395.7, "irrigation_applied_mm": 269.4, "total_water_input_mm": 665.0, "fertilizer_n_kg_ha": 140.0, "accumulated_gdd": 1822, "heat_stress_days": 0, "frost_days": 0, "mean_tmax_season_c": 28.2, "mean_tmin_season_c": 10.7, "soil_moisture_avg_pct": 22.0, "drought_stress_days": 13, "anomaly_event": "Hailstorm", "anomaly_severity": "Severe", "market_price_inr_per_qt": 2299, "gross_revenue_inr": 3891562, "net_margin_inr_ha": 37882, "water_use_efficiency_kg_m3": 7.89, "nitrogen_use_efficiency_pct": 43.8, "harvest_moisture_pct": 11.3, "test_weight_kg_hl": null, "grain_protein_pct": null}, {"record_id": "F005-2015", "field_id": "F005", "field_name": "Hill Slope", "crop": "Barley", "crop_year": 2015, "actual_yield_t_ha": 3.023, "total_production_mt": 55.62, "mid_season_forecast_t_ha": 3.02, "forecast_error_pct": 0.11, "ndvi_mean_season": 0.579, "ndvi_peak": 0.671, "lai_max": 4.76, "canopy_cover_pct": 55.0, "seasonal_rainfall_mm": 223.1, "irrigation_applied_mm": 106.8, "total_water_input_mm": 329.9, "fertilizer_n_kg_ha": 121.0, "accumulated_gdd": 1805, "heat_stress_days": 7, "frost_days": 0, "mean_tmax_season_c": 25.1, "mean_tmin_season_c": 10.7, "soil_moisture_avg_pct": 29.3, "drought_stress_days": 0, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 1811, "gross_revenue_inr": 1007270, "net_margin_inr_ha": 34429, "water_use_efficiency_kg_m3": 17.4, "nitrogen_use_efficiency_pct": 56.2, "harvest_moisture_pct": 15.2, "test_weight_kg_hl": 74.6, "grain_protein_pct": null}, {"record_id": "F005-2016", "field_id": "F005", "field_name": "Hill Slope", "crop": "Barley", "crop_year": 2016, "actual_yield_t_ha": 2.471, "total_production_mt": 45.47, "mid_season_forecast_t_ha": 2.6, "forecast_error_pct": 5.2, "ndvi_mean_season": 0.625, "ndvi_peak": 0.668, "lai_max": 4.83, "canopy_cover_pct": 59.3, "seasonal_rainfall_mm": 227.4, "irrigation_applied_mm": 130.6, "total_water_input_mm": 358.0, "fertilizer_n_kg_ha": 104.3, "accumulated_gdd": 1787, "heat_stress_days": 10, "frost_days": 7, "mean_tmax_season_c": 28.2, "mean_tmin_season_c": 12.3, "soil_moisture_avg_pct": 25.7, "drought_stress_days": 4, "anomaly_event": null, "anomaly_severity": "Moderate", "market_price_inr_per_qt": 1621, "gross_revenue_inr": 737057, "net_margin_inr_ha": 4682, "water_use_efficiency_kg_m3": 12.43, "nitrogen_use_efficiency_pct": 52.4, "harvest_moisture_pct": 15.0, "test_weight_kg_hl": 77.9, "grain_protein_pct": null}, {"record_id": "F005-2017", "field_id": "F005", "field_name": "Hill Slope", "crop": "Barley", "crop_year": 2017, "actual_yield_t_ha": 2.55, "total_production_mt": 46.92, "mid_season_forecast_t_ha": 2.642, "forecast_error_pct": 3.61, "ndvi_mean_season": 0.594, "ndvi_peak": 0.664, "lai_max": 4.6, "canopy_cover_pct": 56.4, "seasonal_rainfall_mm": 264.1, "irrigation_applied_mm": 160.1, "total_water_input_mm": 424.3, "fertilizer_n_kg_ha": 107.7, "accumulated_gdd": 1844, "heat_stress_days": 3, "frost_days": 0, "mean_tmax_season_c": 22.2, "mean_tmin_season_c": 16.2, "soil_moisture_avg_pct": 26.2, "drought_stress_days": 17, "anomaly_event": null, "anomaly_severity": "Moderate", "market_price_inr_per_qt": 1764, "gross_revenue_inr": 827707, "net_margin_inr_ha": 17180, "water_use_efficiency_kg_m3": 10.65, "nitrogen_use_efficiency_pct": 52.6, "harvest_moisture_pct": 15.7, "test_weight_kg_hl": 77.4, "grain_protein_pct": null}, {"record_id": "F005-2018", "field_id": "F005", "field_name": "Hill Slope", "crop": "Barley", "crop_year": 2018, "actual_yield_t_ha": 2.495, "total_production_mt": 45.9, "mid_season_forecast_t_ha": 2.587, "forecast_error_pct": 3.7, "ndvi_mean_season": 0.572, "ndvi_peak": 0.635, "lai_max": 4.32, "canopy_cover_pct": 54.4, "seasonal_rainfall_mm": 114.1, "irrigation_applied_mm": 204.6, "total_water_input_mm": 318.6, "fertilizer_n_kg_ha": 125.6, "accumulated_gdd": 1774, "heat_stress_days": 5, "frost_days": 4, "mean_tmax_season_c": 25.3, "mean_tmin_season_c": 16.4, "soil_moisture_avg_pct": 30.9, "drought_stress_days": 3, "anomaly_event": null, "anomaly_severity": "Moderate", "market_price_inr_per_qt": 1630, "gross_revenue_inr": 748302, "net_margin_inr_ha": 13466, "water_use_efficiency_kg_m3": 10.45, "nitrogen_use_efficiency_pct": 44.8, "harvest_moisture_pct": 12.3, "test_weight_kg_hl": 82.5, "grain_protein_pct": null}, {"record_id": "F005-2019", "field_id": "F005", "field_name": "Hill Slope", "crop": "Barley", "crop_year": 2019, "actual_yield_t_ha": 3.487, "total_production_mt": 64.16, "mid_season_forecast_t_ha": 3.683, "forecast_error_pct": 5.61, "ndvi_mean_season": 0.639, "ndvi_peak": 0.738, "lai_max": 4.29, "canopy_cover_pct": 60.7, "seasonal_rainfall_mm": 168.5, "irrigation_applied_mm": 151.5, "total_water_input_mm": 320.0, "fertilizer_n_kg_ha": 125.9, "accumulated_gdd": 1715, "heat_stress_days": 5, "frost_days": 6, "mean_tmax_season_c": 28.2, "mean_tmin_season_c": 12.6, "soil_moisture_avg_pct": 24.8, "drought_stress_days": 3, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 1691, "gross_revenue_inr": 1085146, "net_margin_inr_ha": 31725, "water_use_efficiency_kg_m3": 17.26, "nitrogen_use_efficiency_pct": 62.5, "harvest_moisture_pct": 16.5, "test_weight_kg_hl": 78.1, "grain_protein_pct": null}, {"record_id": "F005-2020", "field_id": "F005", "field_name": "Hill Slope", "crop": "Barley", "crop_year": 2020, "actual_yield_t_ha": 2.517, "total_production_mt": 46.31, "mid_season_forecast_t_ha": 2.517, "forecast_error_pct": 0.01, "ndvi_mean_season": 0.613, "ndvi_peak": 0.659, "lai_max": 4.21, "canopy_cover_pct": 58.2, "seasonal_rainfall_mm": 174.5, "irrigation_applied_mm": 230.0, "total_water_input_mm": 404.5, "fertilizer_n_kg_ha": 117.4, "accumulated_gdd": 1616, "heat_stress_days": 4, "frost_days": 1, "mean_tmax_season_c": 29.5, "mean_tmin_season_c": 19.2, "soil_moisture_avg_pct": 24.0, "drought_stress_days": 10, "anomaly_event": null, "anomaly_severity": "Moderate", "market_price_inr_per_qt": 1800, "gross_revenue_inr": 833600, "net_margin_inr_ha": 18162, "water_use_efficiency_kg_m3": 8.91, "nitrogen_use_efficiency_pct": 48.1, "harvest_moisture_pct": 16.7, "test_weight_kg_hl": 77.7, "grain_protein_pct": null}, {"record_id": "F005-2021", "field_id": "F005", "field_name": "Hill Slope", "crop": "Barley", "crop_year": 2021, "actual_yield_t_ha": 2.691, "total_production_mt": 49.52, "mid_season_forecast_t_ha": 2.721, "forecast_error_pct": 1.09, "ndvi_mean_season": 0.569, "ndvi_peak": 0.666, "lai_max": 4.18, "canopy_cover_pct": 54.1, "seasonal_rainfall_mm": 193.5, "irrigation_applied_mm": 206.7, "total_water_input_mm": 400.2, "fertilizer_n_kg_ha": 137.1, "accumulated_gdd": 1855, "heat_stress_days": 8, "frost_days": 2, "mean_tmax_season_c": 29.4, "mean_tmin_season_c": 14.8, "soil_moisture_avg_pct": 34.0, "drought_stress_days": 9, "anomaly_event": null, "anomaly_severity": "Moderate", "market_price_inr_per_qt": 1506, "gross_revenue_inr": 745913, "net_margin_inr_ha": 12102, "water_use_efficiency_kg_m3": 10.16, "nitrogen_use_efficiency_pct": 44.7, "harvest_moisture_pct": 13.8, "test_weight_kg_hl": 75.0, "grain_protein_pct": null}, {"record_id": "F005-2022", "field_id": "F005", "field_name": "Hill Slope", "crop": "Barley", "crop_year": 2022, "actual_yield_t_ha": 3.889, "total_production_mt": 71.55, "mid_season_forecast_t_ha": 4.235, "forecast_error_pct": 8.92, "ndvi_mean_season": 0.594, "ndvi_peak": 0.682, "lai_max": 4.98, "canopy_cover_pct": 56.4, "seasonal_rainfall_mm": 146.9, "irrigation_applied_mm": 141.6, "total_water_input_mm": 288.5, "fertilizer_n_kg_ha": 110.0, "accumulated_gdd": 1778, "heat_stress_days": 1, "frost_days": 0, "mean_tmax_season_c": 29.5, "mean_tmin_season_c": 8.7, "soil_moisture_avg_pct": 28.7, "drought_stress_days": 12, "anomaly_event": "Exceptional Season", "anomaly_severity": null, "market_price_inr_per_qt": 1398, "gross_revenue_inr": 1000161, "net_margin_inr_ha": 23473, "water_use_efficiency_kg_m3": 20.94, "nitrogen_use_efficiency_pct": 78.7, "harvest_moisture_pct": 16.3, "test_weight_kg_hl": 81.1, "grain_protein_pct": null}, {"record_id": "F005-2023", "field_id": "F005", "field_name": "Hill Slope", "crop": "Barley", "crop_year": 2023, "actual_yield_t_ha": 3.082, "total_production_mt": 56.72, "mid_season_forecast_t_ha": 2.619, "forecast_error_pct": 15.04, "ndvi_mean_season": 0.617, "ndvi_peak": 0.683, "lai_max": 4.38, "canopy_cover_pct": 58.6, "seasonal_rainfall_mm": 144.5, "irrigation_applied_mm": 191.6, "total_water_input_mm": 336.2, "fertilizer_n_kg_ha": 122.0, "accumulated_gdd": 1914, "heat_stress_days": 12, "frost_days": 1, "mean_tmax_season_c": 30.3, "mean_tmin_season_c": 18.5, "soil_moisture_avg_pct": 28.0, "drought_stress_days": 0, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 1390, "gross_revenue_inr": 788116, "net_margin_inr_ha": 19234, "water_use_efficiency_kg_m3": 13.12, "nitrogen_use_efficiency_pct": 56.9, "harvest_moisture_pct": 13.2, "test_weight_kg_hl": 77.9, "grain_protein_pct": null}, {"record_id": "F005-2024", "field_id": "F005", "field_name": "Hill Slope", "crop": "Barley", "crop_year": 2024, "actual_yield_t_ha": 2.847, "total_production_mt": 52.39, "mid_season_forecast_t_ha": 2.902, "forecast_error_pct": 1.91, "ndvi_mean_season": 0.562, "ndvi_peak": 0.656, "lai_max": 4.45, "canopy_cover_pct": 53.4, "seasonal_rainfall_mm": 217.2, "irrigation_applied_mm": 118.2, "total_water_input_mm": 335.3, "fertilizer_n_kg_ha": 124.2, "accumulated_gdd": 1763, "heat_stress_days": 1, "frost_days": 4, "mean_tmax_season_c": 30.3, "mean_tmin_season_c": 11.1, "soil_moisture_avg_pct": 27.4, "drought_stress_days": 10, "anomaly_event": null, "anomaly_severity": null, "market_price_inr_per_qt": 1684, "gross_revenue_inr": 882272, "net_margin_inr_ha": 21331, "water_use_efficiency_kg_m3": 15.53, "nitrogen_use_efficiency_pct": 51.7, "harvest_moisture_pct": 13.5, "test_weight_kg_hl": 78.6, "grain_protein_pct": null}], "soil_topsoil": [{"field_id": "F001", "field_name": "Guntur District", "soil_texture_class": "Loamy", "soil_taxonomy": "Typic Haplustept", "sand_pct": 42.9, "silt_pct": 38.6, "clay_pct": 18.6, "soil_ph_water": 6.77, "organic_carbon_pct": 1.33, "available_nitrogen_kg_ha": 156.9, "available_phosphorus_kg_ha": 42.7, "available_potassium_kg_ha": 199.4, "cation_exchange_capacity_meq_100g": 11.6, "field_capacity_m3_m3": 0.265, "wilting_point_m3_m3": 0.093, "plant_available_water_m3_m3": 0.172, "bulk_density_g_cm3": 1.39, "electrical_conductivity_dS_m": 0.28, "saturated_hydraulic_cond_mm_hr": 28.7, "aggregate_stability_pct": 50.0}, {"field_id": "F002", "field_name": "Prakasam District", "soil_texture_class": "Sandy Loam", "soil_taxonomy": "Typic Ustipsamment", "sand_pct": 63.3, "silt_pct": 22.1, "clay_pct": 14.6, "soil_ph_water": 7.1, "organic_carbon_pct": 0.8, "available_nitrogen_kg_ha": 109.8, "available_phosphorus_kg_ha": 18.9, "available_potassium_kg_ha": 144.8, "cation_exchange_capacity_meq_100g": 10.6, "field_capacity_m3_m3": 0.201, "wilting_point_m3_m3": 0.085, "plant_available_water_m3_m3": 0.117, "bulk_density_g_cm3": 1.49, "electrical_conductivity_dS_m": 0.38, "saturated_hydraulic_cond_mm_hr": 71.1, "aggregate_stability_pct": 44.7}, {"field_id": "F003", "field_name": "Kadapa District", "soil_texture_class": "Clay Loam", "soil_taxonomy": "Typic Hapludalf", "sand_pct": 26.0, "silt_pct": 33.2, "clay_pct": 40.8, "soil_ph_water": 6.51, "organic_carbon_pct": 1.64, "available_nitrogen_kg_ha": 194.8, "available_phosphorus_kg_ha": 56.4, "available_potassium_kg_ha": 240.9, "cation_exchange_capacity_meq_100g": 18.1, "field_capacity_m3_m3": 0.327, "wilting_point_m3_m3": 0.175, "plant_available_water_m3_m3": 0.152, "bulk_density_g_cm3": 1.37, "electrical_conductivity_dS_m": 0.36, "saturated_hydraulic_cond_mm_hr": 10.6, "aggregate_stability_pct": 70.1}, {"field_id": "F004", "field_name": "Alluri Sitarama Raju District", "soil_texture_class": "Clay", "soil_taxonomy": "Typic Pellustert", "sand_pct": 23.1, "silt_pct": 26.0, "clay_pct": 50.9, "soil_ph_water": 7.35, "organic_carbon_pct": 1.64, "available_nitrogen_kg_ha": 215.0, "available_phosphorus_kg_ha": 51.2, "available_potassium_kg_ha": 278.4, "cation_exchange_capacity_meq_100g": 17.7, "field_capacity_m3_m3": 0.343, "wilting_point_m3_m3": 0.204, "plant_available_water_m3_m3": 0.138, "bulk_density_g_cm3": 1.34, "electrical_conductivity_dS_m": 0.41, "saturated_hydraulic_cond_mm_hr": 3.9, "aggregate_stability_pct": 69.5}, {"field_id": "F005", "field_name": "Hill Slope", "soil_texture_class": "Sandy", "soil_taxonomy": "Typic Ustipsamm", "sand_pct": 78.1, "silt_pct": 8.4, "clay_pct": 13.5, "soil_ph_water": 6.29, "organic_carbon_pct": 0.46, "available_nitrogen_kg_ha": 53.4, "available_phosphorus_kg_ha": 14.3, "available_potassium_kg_ha": 133.0, "cation_exchange_capacity_meq_100g": 10.6, "field_capacity_m3_m3": 0.16, "wilting_point_m3_m3": 0.091, "plant_available_water_m3_m3": 0.069, "bulk_density_g_cm3": 1.51, "electrical_conductivity_dS_m": 0.35, "saturated_hydraulic_cond_mm_hr": 155.3, "aggregate_stability_pct": 44.6}], "soil_profile": [{"field_id": "F001", "depth_from_cm": 0, "depth_to_cm": 15, "horizon_designation": "Ap", "layer_name": "Topsoil", "organic_carbon_pct": 1.33, "clay_pct": 18.6, "available_nitrogen_kg_ha": 156.9, "field_capacity_m3_m3": 0.265, "bulk_density_g_cm3": 1.39, "soil_ph_water": 6.77, "sand_pct": 42.9, "silt_pct": 38.6}, {"field_id": "F001", "depth_from_cm": 15, "depth_to_cm": 30, "horizon_designation": "A", "layer_name": "Upper Subsoil", "organic_carbon_pct": 0.95, "clay_pct": 18.1, "available_nitrogen_kg_ha": 148.5, "field_capacity_m3_m3": 0.255, "bulk_density_g_cm3": 1.46, "soil_ph_water": 6.72, "sand_pct": 43.7, "silt_pct": 38.2}, {"field_id": "F001", "depth_from_cm": 30, "depth_to_cm": 60, "horizon_designation": "B1", "layer_name": "Mid Subsoil", "organic_carbon_pct": 0.56, "clay_pct": 17.9, "available_nitrogen_kg_ha": 99.0, "field_capacity_m3_m3": 0.254, "bulk_density_g_cm3": 1.49, "soil_ph_water": 6.91, "sand_pct": 43.5, "silt_pct": 38.6}, {"field_id": "F001", "depth_from_cm": 60, "depth_to_cm": 100, "horizon_designation": "B2", "layer_name": "Lower Subsoil", "organic_carbon_pct": 0.35, "clay_pct": 20.7, "available_nitrogen_kg_ha": 77.7, "field_capacity_m3_m3": 0.245, "bulk_density_g_cm3": 1.62, "soil_ph_water": 7.15, "sand_pct": 42.0, "silt_pct": 37.3}, {"field_id": "F001", "depth_from_cm": 100, "depth_to_cm": 150, "horizon_designation": "BC", "layer_name": "Parent Material", "organic_carbon_pct": 0.14, "clay_pct": 15.9, "available_nitrogen_kg_ha": 41.2, "field_capacity_m3_m3": 0.222, "bulk_density_g_cm3": 1.76, "soil_ph_water": 7.31, "sand_pct": 45.5, "silt_pct": 38.7}, {"field_id": "F002", "depth_from_cm": 0, "depth_to_cm": 15, "horizon_designation": "Ap", "layer_name": "Topsoil", "organic_carbon_pct": 0.8, "clay_pct": 14.6, "available_nitrogen_kg_ha": 109.8, "field_capacity_m3_m3": 0.201, "bulk_density_g_cm3": 1.49, "soil_ph_water": 7.1, "sand_pct": 63.3, "silt_pct": 22.1}, {"field_id": "F002", "depth_from_cm": 15, "depth_to_cm": 30, "horizon_designation": "A", "layer_name": "Upper Subsoil", "organic_carbon_pct": 0.47, "clay_pct": 9.6, "available_nitrogen_kg_ha": 87.4, "field_capacity_m3_m3": 0.19, "bulk_density_g_cm3": 1.52, "soil_ph_water": 7.24, "sand_pct": 64.9, "silt_pct": 25.5}, {"field_id": "F002", "depth_from_cm": 30, "depth_to_cm": 60, "horizon_designation": "B1", "layer_name": "Mid Subsoil", "organic_carbon_pct": 0.54, "clay_pct": 13.2, "available_nitrogen_kg_ha": 37.2, "field_capacity_m3_m3": 0.196, "bulk_density_g_cm3": 1.63, "soil_ph_water": 7.28, "sand_pct": 64.1, "silt_pct": 22.7}, {"field_id": "F002", "depth_from_cm": 60, "depth_to_cm": 100, "horizon_designation": "B2", "layer_name": "Lower Subsoil", "organic_carbon_pct": 0.17, "clay_pct": 12.9, "available_nitrogen_kg_ha": 29.1, "field_capacity_m3_m3": 0.197, "bulk_density_g_cm3": 1.7, "soil_ph_water": 7.46, "sand_pct": 63.7, "silt_pct": 23.3}, {"field_id": "F002", "depth_from_cm": 100, "depth_to_cm": 150, "horizon_designation": "BC", "layer_name": "Parent Material", "organic_carbon_pct": 0.05, "clay_pct": 10.8, "available_nitrogen_kg_ha": 5.0, "field_capacity_m3_m3": 0.186, "bulk_density_g_cm3": 1.82, "soil_ph_water": 7.61, "sand_pct": 65.1, "silt_pct": 24.1}, {"field_id": "F003", "depth_from_cm": 0, "depth_to_cm": 15, "horizon_designation": "Ap", "layer_name": "Topsoil", "organic_carbon_pct": 1.64, "clay_pct": 40.8, "available_nitrogen_kg_ha": 194.8, "field_capacity_m3_m3": 0.327, "bulk_density_g_cm3": 1.37, "soil_ph_water": 6.51, "sand_pct": 26.0, "silt_pct": 33.2}, {"field_id": "F003", "depth_from_cm": 15, "depth_to_cm": 30, "horizon_designation": "A", "layer_name": "Upper Subsoil", "organic_carbon_pct": 1.05, "clay_pct": 35.3, "available_nitrogen_kg_ha": 154.2, "field_capacity_m3_m3": 0.308, "bulk_density_g_cm3": 1.41, "soil_ph_water": 6.64, "sand_pct": 30.3, "silt_pct": 34.4}, {"field_id": "F003", "depth_from_cm": 30, "depth_to_cm": 60, "horizon_designation": "B1", "layer_name": "Mid Subsoil", "organic_carbon_pct": 0.86, "clay_pct": 34.4, "available_nitrogen_kg_ha": 132.1, "field_capacity_m3_m3": 0.291, "bulk_density_g_cm3": 1.44, "soil_ph_water": 6.53, "sand_pct": 30.8, "silt_pct": 34.8}, {"field_id": "F003", "depth_from_cm": 60, "depth_to_cm": 100, "horizon_designation": "B2", "layer_name": "Lower Subsoil", "organic_carbon_pct": 0.52, "clay_pct": 42.1, "available_nitrogen_kg_ha": 72.4, "field_capacity_m3_m3": 0.331, "bulk_density_g_cm3": 1.55, "soil_ph_water": 6.83, "sand_pct": 24.5, "silt_pct": 33.5}, {"field_id": "F003", "depth_from_cm": 100, "depth_to_cm": 150, "horizon_designation": "BC", "layer_name": "Parent Material", "organic_carbon_pct": 0.15, "clay_pct": 33.1, "available_nitrogen_kg_ha": 40.1, "field_capacity_m3_m3": 0.309, "bulk_density_g_cm3": 1.7, "soil_ph_water": 7.04, "sand_pct": 28.4, "silt_pct": 38.5}, {"field_id": "F004", "depth_from_cm": 0, "depth_to_cm": 15, "horizon_designation": "Ap", "layer_name": "Topsoil", "organic_carbon_pct": 1.64, "clay_pct": 50.9, "available_nitrogen_kg_ha": 215.0, "field_capacity_m3_m3": 0.343, "bulk_density_g_cm3": 1.34, "soil_ph_water": 7.35, "sand_pct": 23.1, "silt_pct": 26.0}, {"field_id": "F004", "depth_from_cm": 15, "depth_to_cm": 30, "horizon_designation": "A", "layer_name": "Upper Subsoil", "organic_carbon_pct": 1.3, "clay_pct": 53.3, "available_nitrogen_kg_ha": 153.7, "field_capacity_m3_m3": 0.377, "bulk_density_g_cm3": 1.34, "soil_ph_water": 7.48, "sand_pct": 18.2, "silt_pct": 28.6}, {"field_id": "F004", "depth_from_cm": 30, "depth_to_cm": 60, "horizon_designation": "B1", "layer_name": "Mid Subsoil", "organic_carbon_pct": 0.94, "clay_pct": 50.2, "available_nitrogen_kg_ha": 105.8, "field_capacity_m3_m3": 0.356, "bulk_density_g_cm3": 1.39, "soil_ph_water": 7.47, "sand_pct": 20.5, "silt_pct": 29.3}, {"field_id": "F004", "depth_from_cm": 60, "depth_to_cm": 100, "horizon_designation": "B2", "layer_name": "Lower Subsoil", "organic_carbon_pct": 0.52, "clay_pct": 55.9, "available_nitrogen_kg_ha": 65.9, "field_capacity_m3_m3": 0.372, "bulk_density_g_cm3": 1.53, "soil_ph_water": 7.65, "sand_pct": 17.7, "silt_pct": 26.4}, {"field_id": "F004", "depth_from_cm": 100, "depth_to_cm": 150, "horizon_designation": "BC", "layer_name": "Parent Material", "organic_carbon_pct": 0.34, "clay_pct": 56.5, "available_nitrogen_kg_ha": 45.5, "field_capacity_m3_m3": 0.359, "bulk_density_g_cm3": 1.67, "soil_ph_water": 7.89, "sand_pct": 16.7, "silt_pct": 26.8}, {"field_id": "F005", "depth_from_cm": 0, "depth_to_cm": 15, "horizon_designation": "Ap", "layer_name": "Topsoil", "organic_carbon_pct": 0.46, "clay_pct": 13.5, "available_nitrogen_kg_ha": 53.4, "field_capacity_m3_m3": 0.16, "bulk_density_g_cm3": 1.51, "soil_ph_water": 6.29, "sand_pct": 78.1, "silt_pct": 8.4}, {"field_id": "F005", "depth_from_cm": 15, "depth_to_cm": 30, "horizon_designation": "A", "layer_name": "Upper Subsoil", "organic_carbon_pct": 0.39, "clay_pct": 13.3, "available_nitrogen_kg_ha": 46.8, "field_capacity_m3_m3": 0.169, "bulk_density_g_cm3": 1.62, "soil_ph_water": 6.41, "sand_pct": 77.5, "silt_pct": 9.3}, {"field_id": "F005", "depth_from_cm": 30, "depth_to_cm": 60, "horizon_designation": "B1", "layer_name": "Mid Subsoil", "organic_carbon_pct": 0.33, "clay_pct": 8.1, "available_nitrogen_kg_ha": 48.3, "field_capacity_m3_m3": 0.144, "bulk_density_g_cm3": 1.67, "soil_ph_water": 6.58, "sand_pct": 85.9, "silt_pct": 6.1}, {"field_id": "F005", "depth_from_cm": 60, "depth_to_cm": 100, "horizon_designation": "B2", "layer_name": "Lower Subsoil", "organic_carbon_pct": 0.16, "clay_pct": 5.9, "available_nitrogen_kg_ha": 39.7, "field_capacity_m3_m3": 0.146, "bulk_density_g_cm3": 1.79, "soil_ph_water": 6.6, "sand_pct": 86.4, "silt_pct": 7.7}, {"field_id": "F005", "depth_from_cm": 100, "depth_to_cm": 150, "horizon_designation": "BC", "layer_name": "Parent Material", "organic_carbon_pct": 0.11, "clay_pct": 11.7, "available_nitrogen_kg_ha": 8.9, "field_capacity_m3_m3": 0.18, "bulk_density_g_cm3": 1.91, "soil_ph_water": 6.96, "sand_pct": 80.1, "silt_pct": 8.2}]};
+</script>
+<script>
+// ── FIELD CONFIG ──────────────────────────────────────
+const FIELDS = [
+  { id:'F001', name:'Guntur District',  area:48.2, crop:'Wheat',   color:'#5bc47a', tag:'WHEAT · HYV' },
+  { id:'F002', name:'Prakasam District',  area:31.7, crop:'Maize',   color:'#e8b84b', tag:'MAIZE · HYBRID' },
+  { id:'F003', name:'Kadapa District',    area:22.1, crop:'Soybean', color:'#4aa8d8', tag:'SOYBEAN' },
+  { id:'F004', name:'Alluri Sitarama Raju District',   area:55.3, crop:'Rice',    color:'#c44f1e', tag:'RICE · IR-64' },
+  { id:'F005', name:'Hill Slope',   area:18.4, crop:'Barley',  color:'#8b78e0', tag:'BARLEY' },
+];
+
+let activeField = FIELDS[0];
+let activeWeatherMetric = 'precip';
+let charts = {};
+
+// ── HELPERS ───────────────────────────────────────────
+const fieldYield  = fid => AGROSIGHT_DATA.yield_records.filter(r => r.field_id === fid);
+const fieldSoil   = fid => AGROSIGHT_DATA.soil_profile.filter(r => r.field_id === fid);
+const fieldSoilTop = fid => AGROSIGHT_DATA.soil_topsoil.find(r => r.field_id === fid);
+const avg = arr => arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : 0;
+const fmt1 = v => v!=null ? (+v).toFixed(1) : '—';
+const fmt2 = v => v!=null ? (+v).toFixed(2) : '—';
+const fmt0 = v => v!=null ? Math.round(+v).toLocaleString() : '—';
+
+function mkChart(id, cfg) {
+  if (charts[id]) charts[id].destroy();
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  charts[id] = new Chart(ctx.getContext('2d'), cfg);
+  return charts[id];
+}
+
+const CHART_DEFAULTS = {
+  responsive:true, maintainAspectRatio:false,
+  plugins:{ legend:{display:false}, tooltip:{
+    backgroundColor:'rgba(10,7,2,.96)',
+    borderColor:'rgba(90,70,30,.3)', borderWidth:1,
+    titleColor:'#e8dfc8', bodyColor:'#9a8e78',
+    titleFont:{family:"'Space Mono',monospace",size:9},
+    bodyFont:{family:"'DM Sans',sans-serif",size:11}, padding:10
+  }},
+  scales:{
+    x:{ grid:{color:'rgba(255,255,255,.03)'}, ticks:{color:'#5a5040',font:{family:"'Space Mono',monospace",size:8}} },
+    y:{ grid:{color:'rgba(255,255,255,.04)'}, ticks:{color:'#5a5040',font:{family:"'Space Mono',monospace",size:8}} }
+  }
+};
+
+function gradient(ctx, c1, c2) {
+  const g = ctx.createLinearGradient(0,0,0,220);
+  g.addColorStop(0, c1); g.addColorStop(1, c2); return g;
+}
+
+// ══════════════════════════════════════════════════════
+// INIT
+// ══════════════════════════════════════════════════════
+function init() {
+  buildSidebar();
+  loadField(FIELDS[0]);
+  buildWeatherCharts();
+  buildAnalyticsCharts();
+}
+
+// ── SIDEBAR ───────────────────────────────────────────
+function buildSidebar() {
+  const list = document.getElementById('field-list');
+  list.innerHTML = FIELDS.map(f => {
+    const recs = fieldYield(f.id);
+    const latestYield = recs.length ? recs[recs.length-1].actual_yield_t_ha : 0;
+    return `<div class="field-btn ${f.id===activeField.id?'sel':''}" onclick="loadField(FIELDS.find(x=>x.id==='${f.id}'))" data-fid="${f.id}">
+      <div class="fdot" style="background:${f.color}"></div>
+      <div class="finfo"><div class="fname">${f.name}</div><div class="fmeta">${f.area}ha · ${f.crop}</div></div>
+      <div class="fyield">${fmt2(latestYield)}</div>
+    </div>`;
+  }).join('');
+}
+
+function updateSidebarStats(fid) {
+  const recs = fieldYield(fid);
+  const soil = fieldSoilTop(fid);
+  const years = recs.map(r=>r.crop_year);
+  const yields = recs.map(r=>r.actual_yield_t_ha);
+  const html = [
+    ['Avg Yield', fmt2(avg(yields)) + ' t/ha'],
+    ['Best Year', years[yields.indexOf(Math.max(...yields))]],
+    ['Soil pH', soil ? fmt2(soil.soil_ph_water) : '—'],
+    ['Org. Carbon', soil ? soil.organic_carbon_pct + '%' : '—'],
+    ['Avg NDVI', fmt2(avg(recs.map(r=>r.ndvi_mean_season)))],
+  ].map(([l,v]) => `<div class="mini-stat"><span class="ms-lbl">${l}</span><span class="ms-val">${v}</span></div>`).join('');
+  document.getElementById('sidebar-stats').innerHTML = html;
+}
+
+// ── LOAD FIELD ────────────────────────────────────────
+function loadField(f) {
+  activeField = f;
+  document.getElementById('ftitle').textContent = f.name;
+  document.getElementById('ctag').textContent = f.tag;
+
+  // Update sidebar selection
+  document.querySelectorAll('.field-btn').forEach(b => {
+    b.classList.toggle('sel', b.dataset.fid === f.id);
+  });
+
+  updateKPIs(f.id);
+  updateSidebarStats(f.id);
+  updateYieldChart();
+  updateAnomalyList(f.id);
+  updateSoilSummary(f.id);
+  updateWaterBalance(f.id);
+  updateEconomics(f.id);
+  renderYieldTable();
+  buildScatterCharts(f.id);
+  buildSoilCharts(f.id);
+}
+
+// ── KPIs ──────────────────────────────────────────────
+function updateKPIs(fid) {
+  const recs = fieldYield(fid);
+  const soil = fieldSoilTop(fid);
+  if (!recs.length) return;
+
+  const sorted = [...recs].sort((a,b)=>b.crop_year - a.crop_year);
+  const latest = sorted[0];
+  const prev   = sorted[1];
+  const yields = recs.map(r=>r.actual_yield_t_ha);
+  const meanYield = avg(yields);
+  const deltaY = prev ? ((latest.actual_yield_t_ha - prev.actual_yield_t_ha)/prev.actual_yield_t_ha*100) : 0;
+  const f = FIELDS.find(x=>x.id===fid);
+  const totalProd = latest.actual_yield_t_ha * f.area;
+  const meanNdvi = avg(recs.map(r=>r.ndvi_peak));
+  const latestNdvi = latest.ndvi_peak;
+
+  const kpis = [
+    { lbl:'Est. Yield (Latest)', val:`${fmt2(latest.actual_yield_t_ha)} <span style="font-size:13px">t/ha</span>`,
+      delta: deltaY >= 0 ? `<span class="du">▲ ${fmt1(Math.abs(deltaY))}% vs prev</span>` : `<span class="dd">▼ ${fmt1(Math.abs(deltaY))}% vs prev</span>`,
+      cls:'c-g' },
+    { lbl:'Total Production', val:`${fmt0(totalProd)} <span style="font-size:13px">MT</span>`,
+      delta:`<span class="dn">Area: ${f.area} ha</span>`, cls:'c-a' },
+    { lbl:'NDVI Peak', val:fmt2(latestNdvi),
+      delta: latestNdvi > meanNdvi ? `<span class="du">▲ Above avg ${fmt2(meanNdvi)}</span>` : `<span class="dd">▼ Below avg ${fmt2(meanNdvi)}</span>`,
+      cls:'c-s' },
+    { lbl:'Heat Stress Days', val:`${latest.heat_stress_days} <span style="font-size:13px">days</span>`,
+      delta:`<span class="dn">GDD: ${fmt0(latest.accumulated_gdd)}°C·d</span>`, cls:'c-r' },
+    { lbl:'Forecast Accuracy', val:`${fmt1(100 - (latest.forecast_error_pct||0))}<span style="font-size:13px">%</span>`,
+      delta:`<span class="dn">Error: ±${fmt1(latest.forecast_error_pct||0)}%</span>`, cls:'c-l' },
+  ];
+
+  document.getElementById('kpi-strip').innerHTML = kpis.map(k => `
+    <div class="kpi ${k.cls}">
+      <div class="klbl">${k.lbl}</div>
+      <div class="kval ${k.cls}">${k.val}</div>
+      <div class="kdelta">${k.delta}</div>
+    </div>`).join('');
+}
+
+// ── YIELD TREND CHART ─────────────────────────────────
+function updateYieldChart() {
+  const fid = activeField.id;
+  const recs = [...fieldYield(fid)].sort((a,b)=>a.crop_year-b.crop_year);
+  const f = FIELDS.find(x=>x.id===fid);
+
+  const labels = recs.map(r=>r.crop_year);
+  const actual = recs.map(r=>r.actual_yield_t_ha);
+  const forecast = recs.map(r=>r.mid_season_forecast_t_ha);
+  const ndvi = recs.map(r=>r.ndvi_peak ? r.ndvi_peak * 6 : null);
+
+  const ctx = document.getElementById('yieldTrendChart').getContext('2d');
+  const gA = gradient(ctx, `${f.color}40`, `${f.color}05`);
+
+  mkChart('yieldTrendChart', {
+    type:'line',
+    data:{ labels, datasets:[
+      { label:'Actual Yield', data:actual, borderColor:f.color, borderWidth:2.5,
+        backgroundColor:gA, fill:true, tension:0.35,
+        pointRadius:4, pointBackgroundColor:f.color, pointBorderColor:'#fff', pointBorderWidth:1.5 },
+      { label:'Mid-Season Forecast', data:forecast, borderColor:'rgba(232,184,75,.7)',
+        borderWidth:1.5, borderDash:[5,4], backgroundColor:'transparent', fill:false, tension:0.35,
+        pointRadius:3, pointBackgroundColor:'var(--harvest)' },
+      { label:'NDVI ×6', data:ndvi, borderColor:'rgba(74,168,216,.55)',
+        borderWidth:1.5, borderDash:[3,3], backgroundColor:'transparent', fill:false, tension:0.4,
+        pointRadius:2, yAxisID:'y2' }
+    ]},
+    options:{ ...CHART_DEFAULTS, scales:{
+      x:{ ...CHART_DEFAULTS.scales.x },
+      y:{ ...CHART_DEFAULTS.scales.y, min:0,
+        ticks:{ ...CHART_DEFAULTS.scales.y.ticks, callback:v=>`${v.toFixed(1)}t` } },
+      y2:{ display:false, min:0, max:7 }
+    }, plugins:{ ...CHART_DEFAULTS.plugins, legend:{display:false},
+      tooltip:{ ...CHART_DEFAULTS.plugins.tooltip,
+        callbacks:{ label: c => {
+          if(c.dataset.label==='NDVI ×6') return `  NDVI: ${(c.raw/6).toFixed(3)}`;
+          return `  ${c.dataset.label}: ${(+c.raw).toFixed(3)} t/ha`;
+        }}
+      }
+    }}
+  });
+
+  // Update year filter
+  const sel = document.getElementById('year-filter');
+  const existing = [...sel.options].map(o=>o.value);
+  labels.forEach(y => { if(!existing.includes(String(y))) { const o=document.createElement('option'); o.value=y; o.text=y; sel.add(o); }});
+}
+
+// ── ANOMALY LIST ──────────────────────────────────────
+function updateAnomalyList(fid) {
+  const recs = fieldYield(fid).filter(r => r.anomaly_event && r.anomaly_event !== 'None');
+  const iconMap = { 'Drought':'🏜', 'Flash Flood':'🌊', 'Pest Outbreak':'🐛',
+    'Fungal Disease':'🍄', 'Late Frost':'❄', 'Hailstorm':'🌨', 'Exceptional Season':'⭐' };
+  const clsMap = { 'Drought':'tr','Flash Flood':'ts','Pest Outbreak':'tr',
+    'Fungal Disease':'ta','Late Frost':'ts','Hailstorm':'ta','Exceptional Season':'tg' };
+  const bgMap  = { 'Drought':'rgba(196,79,30,.14)','Flash Flood':'rgba(74,168,216,.14)',
+    'Pest Outbreak':'rgba(196,79,30,.14)','Fungal Disease':'rgba(232,184,75,.12)',
+    'Late Frost':'rgba(74,168,216,.14)','Hailstorm':'rgba(232,184,75,.12)',
+    'Exceptional Season':'rgba(45,138,78,.14)' };
+  document.getElementById('anomaly-count').textContent = `${recs.length} EVENTS`;
+  if(!recs.length) {
+    document.getElementById('anomaly-list').innerHTML = '<div style="color:var(--t3);font-size:11px;padding:10px 0">No anomaly events recorded</div>'; return;
+  }
+  document.getElementById('anomaly-list').innerHTML = [...recs].sort((a,b)=>b.crop_year-a.crop_year).slice(0,7).map(r => `
+    <div class="ati">
+      <div class="ati-icon" style="background:${bgMap[r.anomaly_event]||'rgba(90,70,30,.14)'}">${iconMap[r.anomaly_event]||'⚠'}</div>
+      <div class="ati-body">
+        <div class="ati-title">${r.anomaly_event} <span class="tag ${clsMap[r.anomaly_event]||'ta'}">${r.crop_year}</span></div>
+        <div class="ati-meta">Yield: ${fmt2(r.actual_yield_t_ha)} t/ha · Drought days: ${r.drought_stress_days} · Heat days: ${r.heat_stress_days}</div>
+      </div>
+    </div>`).join('');
+}
+
+// ── SOIL SUMMARY (DASHBOARD) ──────────────────────────
+function updateSoilSummary(fid) {
+  const s = fieldSoilTop(fid);
+  if (!s) return;
+  const items = [
+    ['Texture', s.soil_texture_class, '#e8dfc8'],
+    ['pH (Water)', fmt2(s.soil_ph_water), s.soil_ph_water < 6 ? '#c44f1e' : s.soil_ph_water > 7.5 ? '#e8b84b' : '#5bc47a'],
+    ['Org. Carbon', s.organic_carbon_pct + '%', '#8fefaa'],
+    ['CEC', s.cation_exchange_capacity_meq_100g + ' meq', '#4aa8d8'],
+    ['Field Capacity', s.field_capacity_m3_m3 + ' m³/m³', '#4aa8d8'],
+    ['Bulk Density', s.bulk_density_g_cm3 + ' g/cm³', '#9a8e78'],
+  ];
+  document.getElementById('soil-summary-card').innerHTML = items.map(([l,v,c])=>`
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid rgba(90,70,30,.1)">
+      <span style="font-size:10px;color:var(--t2)">${l}</span>
+      <span style="font-family:'Space Mono',monospace;font-size:10px;color:${c};font-weight:600">${v}</span>
+    </div>`).join('');
+}
+
+// ── WATER BALANCE ─────────────────────────────────────
+function updateWaterBalance(fid) {
+  const recs = fieldYield(fid);
+  if (!recs.length) return;
+  const meanRain  = avg(recs.map(r=>r.seasonal_rainfall_mm));
+  const meanIrrig = avg(recs.map(r=>r.irrigation_applied_mm));
+  const meanTotal = avg(recs.map(r=>r.total_water_input_mm));
+  const meanWUE   = avg(recs.map(r=>r.water_use_efficiency_kg_m3));
+  const meanDrought = avg(recs.map(r=>r.drought_stress_days));
+  const items = [
+    ['Seasonal Rainfall', fmt0(meanRain)+' mm', '#4aa8d8', 60],
+    ['Irrigation Applied', fmt0(meanIrrig)+' mm', '#5bc47a', 40],
+    ['Total Water Input', fmt0(meanTotal)+' mm', '#8fefaa', 80],
+    ['WUE', fmt2(meanWUE)+' kg/m³', '#e8b84b', 55],
+    ['Drought Stress Days', fmt1(meanDrought)+' d/season', '#c44f1e', 20],
+  ];
+  document.getElementById('water-balance-card').innerHTML = items.map(([l,v,c,pct])=>`
+    <div class="sc-item">
+      <div class="sc-label"><span class="sc-lname">${l}</span><span class="sc-val">${v}</span></div>
+      <div class="sc-track"><div class="sc-fill" style="width:${pct}%;background:${c}"></div></div>
+    </div>`).join('');
+}
+
+// ── ECONOMICS ────────────────────────────────────────
+function updateEconomics(fid) {
+  const recs = fieldYield(fid);
+  if (!recs.length) return;
+  const meanRev   = avg(recs.map(r=>r.gross_revenue_inr));
+  const meanMargin = avg(recs.filter(r=>r.net_margin_inr_ha!=null).map(r=>r.net_margin_inr_ha));
+  const meanPrice = avg(recs.map(r=>r.market_price_inr_per_qt));
+  const best = [...recs].sort((a,b)=>b.net_margin_inr_ha - a.net_margin_inr_ha)[0];
+  const worst = [...recs].sort((a,b)=>a.net_margin_inr_ha - b.net_margin_inr_ha)[0];
+  const items = [
+    ['Avg Gross Revenue', '₹'+fmt0(meanRev), '#e8b84b'],
+    ['Avg Net Margin/ha', '₹'+fmt0(meanMargin), meanMargin>0?'#5bc47a':'#c44f1e'],
+    ['Avg Market Price', '₹'+fmt0(meanPrice)+'/qt', '#9a8e78'],
+    ['Best Year', best?.crop_year + ' (₹'+fmt0(best?.net_margin_inr_ha)+'/ha)', '#8fefaa'],
+    ['Worst Year', worst?.crop_year + ' (₹'+fmt0(worst?.net_margin_inr_ha)+'/ha)', '#c44f1e'],
+  ];
+  document.getElementById('economics-card').innerHTML = items.map(([l,v,c])=>`
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid rgba(90,70,30,.1)">
+      <span style="font-size:10px;color:var(--t2)">${l}</span>
+      <span style="font-family:'Space Mono',monospace;font-size:10px;color:${c}">${v}</span>
+    </div>`).join('');
+}
+
+// ── YIELD TABLE ───────────────────────────────────────
+function renderYieldTable() {
+  const fid = activeField.id;
+  let recs = [...fieldYield(fid)];
+  const sortVal = document.getElementById('yr-sort')?.value || 'year_desc';
+  if (sortVal==='year_desc')   recs.sort((a,b)=>b.crop_year-a.crop_year);
+  if (sortVal==='year_asc')    recs.sort((a,b)=>a.crop_year-b.crop_year);
+  if (sortVal==='yield_desc')  recs.sort((a,b)=>b.actual_yield_t_ha-a.actual_yield_t_ha);
+  if (sortVal==='yield_asc')   recs.sort((a,b)=>a.actual_yield_t_ha-b.actual_yield_t_ha);
+
+  document.getElementById('yr-record-count').textContent = `${recs.length} RECORDS`;
+  document.getElementById('yield-thead').innerHTML = `<tr>${
+    ['Year','Actual Yield','Forecast','Error','NDVI Peak','LAI Max','Rainfall','Irrigation','N Applied','GDD','Heat Days','Anomaly','WUE','Net Margin/ha']
+    .map(h=>`<th>${h}</th>`).join('')}</tr>`;
+
+  const meanY = avg(recs.map(r=>r.actual_yield_t_ha));
+
+  document.getElementById('yield-tbody').innerHTML = recs.map(r => {
+    const diff = r.actual_yield_t_ha - meanY;
+    const cls = diff > 0.3 ? 'tg' : diff < -0.3 ? 'tr' : 'ts';
+    const anomCls = r.anomaly_event === 'Exceptional Season' ? 'tg' : r.anomaly_event && r.anomaly_event !== 'None' ? 'tr' : '';
+    const conf = Math.max(0,Math.min(100, 100 - (r.forecast_error_pct||0)));
+    return `<tr>
+      <td style="font-family:'Space Mono',monospace;font-weight:600">${r.crop_year}</td>
+      <td><span class="tag ${cls}" style="font-size:9px">${fmt2(r.actual_yield_t_ha)} t/ha</span></td>
+      <td style="font-family:'Space Mono',monospace">${fmt2(r.mid_season_forecast_t_ha)}</td>
+      <td style="color:${conf>85?'var(--lime)':conf>70?'var(--harvest)':'var(--rust)'}">±${fmt1(r.forecast_error_pct||0)}%</td>
+      <td>${fmt2(r.ndvi_peak)}</td>
+      <td>${fmt1(r.lai_max)}</td>
+      <td style="color:var(--sky)">${fmt0(r.seasonal_rainfall_mm)}mm</td>
+      <td style="color:var(--sky)">${fmt0(r.irrigation_applied_mm)}mm</td>
+      <td>${fmt1(r.fertilizer_n_kg_ha)} kg</td>
+      <td style="font-family:'Space Mono',monospace">${fmt0(r.accumulated_gdd)}</td>
+      <td style="color:${(r.heat_stress_days||0)>8?'var(--rust)':'var(--t1)'}">${r.heat_stress_days||0}</td>
+      <td>${r.anomaly_event && r.anomaly_event!=='None' ? `<span class="tag ${anomCls}">${r.anomaly_event}</span>` : '<span style="color:var(--t3)">—</span>'}</td>
+      <td>${fmt2(r.water_use_efficiency_kg_m3)}</td>
+      <td style="color:${(r.net_margin_inr_ha||0)>40000?'var(--lime)':'var(--rust)'}">₹${fmt0(r.net_margin_inr_ha)}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ── SCATTER CHARTS ────────────────────────────────────
+function buildScatterCharts(fid) {
+  const recs = fieldYield(fid);
+  const f = FIELDS.find(x=>x.id===fid);
+
+  const ndviPoints = recs.map(r=>({x:r.ndvi_peak, y:r.actual_yield_t_ha, label:r.crop_year}));
+  const rainPoints = recs.map(r=>({x:r.seasonal_rainfall_mm, y:r.actual_yield_t_ha, label:r.crop_year}));
+
+  [['ndviScatter', ndviPoints, 'NDVI Peak', 'Yield t/ha'],
+   ['rainScatter', rainPoints, 'Rainfall mm', 'Yield t/ha']].forEach(([id, pts, xl, yl]) => {
+    mkChart(id, {
+      type:'scatter', data:{ datasets:[{
+        data: pts, backgroundColor: `${f.color}cc`, borderColor: f.color,
+        borderWidth:1.5, pointRadius:6, pointHoverRadius:8
+      }]},
+      options:{ ...CHART_DEFAULTS,
+        plugins:{ ...CHART_DEFAULTS.plugins, tooltip:{ ...CHART_DEFAULTS.plugins.tooltip,
+          callbacks:{ label: c => `  ${c.raw.label}: ${xl==='NDVI Peak'?c.raw.x.toFixed(3):Math.round(c.raw.x)} → ${c.raw.y.toFixed(2)} t/ha` }
+        }},
+        scales:{
+          x:{ ...CHART_DEFAULTS.scales.x, title:{display:true,text:xl,color:'var(--t3)',font:{size:9}} },
+          y:{ ...CHART_DEFAULTS.scales.y, title:{display:true,text:yl,color:'var(--t3)',font:{size:9}} }
+        }
+      }
+    });
+  });
+}
+
+// ── SOIL CHARTS ───────────────────────────────────────
+function buildSoilCharts(fid) {
+  // Depth profile
+  const profile = fieldSoil(fid);
+  const layers = profile.map(l => `${l.depth_from_cm}–${l.depth_to_cm}cm`);
+  const oc = profile.map(l=>l.organic_carbon_pct);
+  const clay = profile.map(l=>l.clay_pct);
+  const n = profile.map(l=>l.available_nitrogen_kg_ha);
+  const fc = profile.map(l=>l.field_capacity_m3_m3);
+  const ph = profile.map(l=>l.soil_ph_water);
+
+  document.getElementById('soil-depth-profile').innerHTML = profile.map((l,i) => {
+    const oc_w = Math.min(100, l.organic_carbon_pct*50);
+    const clay_c = l.clay_pct > 40 ? '#c44f1e' : l.clay_pct > 25 ? '#e8b84b' : '#5bc47a';
+    return `<div class="soil-layer">
+      <div class="sl-depth">${l.depth_from_cm}–${l.depth_to_cm}<br>cm</div>
+      <div class="sl-hz">${l.horizon_designation}</div>
+      <div class="sl-bar-col"><div class="sl-bar" style="background:linear-gradient(180deg,${['#8B4513','#6B3A1F','#4a2c0a','#3d2408','#2d1a05'][i]}cc,${['#8B4513','#6B3A1F','#4a2c0a','#3d2408','#2d1a05'][i]}66)"></div></div>
+      <div class="sl-data">
+        <div class="sl-stat"><div class="sl-key">ORG.C%</div><div class="sl-v" style="color:var(--lime)">${fmt2(l.organic_carbon_pct)}</div></div>
+        <div class="sl-stat"><div class="sl-key">CLAY%</div><div class="sl-v" style="color:${clay_c}">${fmt1(l.clay_pct)}</div></div>
+        <div class="sl-stat"><div class="sl-key">pH</div><div class="sl-v" style="color:var(--sky)">${fmt2(l.soil_ph_water)}</div></div>
+        <div class="sl-stat"><div class="sl-key">N kg/ha</div><div class="sl-v">${fmt1(l.available_nitrogen_kg_ha)}</div></div>
+        <div class="sl-stat"><div class="sl-key">FC m³/m³</div><div class="sl-v" style="color:var(--mist)">${fmt2(l.field_capacity_m3_m3)}</div></div>
+        <div class="sl-stat"><div class="sl-key">BD g/cm³</div><div class="sl-v">${fmt2(l.bulk_density_g_cm3)}</div></div>
+      </div>
+    </div>`;
+  }).join('');
+
+  // Texture chart
+  const soil = fieldSoilTop(fid);
+  if (soil) {
+    mkChart('textureChart', {
+      type:'doughnut',
+      data:{ labels:['Sand %','Silt %','Clay %'],
+        datasets:[{ data:[soil.sand_pct, soil.silt_pct, soil.clay_pct],
+          backgroundColor:['rgba(232,184,75,.7)','rgba(74,168,216,.7)','rgba(196,79,30,.7)'],
+          borderColor:['#e8b84b','#4aa8d8','#c44f1e'], borderWidth:2 }]},
+      options:{ ...CHART_DEFAULTS, cutout:'60%',
+        plugins:{ ...CHART_DEFAULTS.plugins, legend:{display:true, position:'right',
+          labels:{color:'#9a8e78',font:{family:"'Space Mono',monospace",size:9},boxWidth:10}},
+          tooltip:{...CHART_DEFAULTS.plugins.tooltip,
+            callbacks:{label: c=>`  ${c.label}: ${c.raw.toFixed(1)}%`}} },
+        scales:{}
+      }
+    });
+  }
+
+  // Nutrient bars
+  const allSoilTops = AGROSIGHT_DATA.soil_topsoil;
+  const nutrientMetrics = [
+    {key:'available_nitrogen_kg_ha', lbl:'Nitrogen (N)', max:250, color:'#5bc47a'},
+    {key:'available_phosphorus_kg_ha', lbl:'Phosphorus (P)', max:75, color:'#e8b84b'},
+    {key:'available_potassium_kg_ha', lbl:'Potassium (K)', max:350, color:'#4aa8d8'},
+  ];
+  document.getElementById('nutrient-bars').innerHTML = nutrientMetrics.map(m => {
+    return FIELDS.map(f2 => {
+      const s2 = allSoilTops.find(x=>x.field_id===f2.id);
+      const val = s2 ? s2[m.key] : 0;
+      const pct = Math.min(100, (val/m.max)*100);
+      const isActive = f2.id === fid;
+      return `<div style="margin-bottom:6px">
+        <div class="sc-label"><span class="sc-lname" style="color:${isActive?m.color:'var(--t3)'}">${isActive?'▶ ':''} ${f2.name} · ${m.lbl}</span><span class="sc-val">${fmt1(val)}</span></div>
+        <div class="sc-track"><div class="sc-fill" style="width:${pct}%;background:${isActive?m.color:f2.color+'66'}"></div></div>
+      </div>`;
+    }).join('');
+  }).join('<div style="height:10px"></div>');
+
+  // Water retention chart
+  mkChart('waterRetChart', {
+    type:'bar',
+    data:{ labels: FIELDS.map(f=>f.name),
+      datasets:[
+        { label:'Field Capacity', data: AGROSIGHT_DATA.soil_topsoil.map(s=>s.field_capacity_m3_m3),
+          backgroundColor:'rgba(74,168,216,.6)', borderColor:'#4aa8d8', borderWidth:1 },
+        { label:'Wilting Point', data: AGROSIGHT_DATA.soil_topsoil.map(s=>s.wilting_point_m3_m3),
+          backgroundColor:'rgba(196,79,30,.5)', borderColor:'#c44f1e', borderWidth:1 },
+        { label:'Plant Available Water', data: AGROSIGHT_DATA.soil_topsoil.map(s=>s.plant_available_water_m3_m3),
+          backgroundColor:'rgba(91,196,122,.5)', borderColor:'#5bc47a', borderWidth:1 },
+      ]
+    },
+    options:{ ...CHART_DEFAULTS, plugins:{ ...CHART_DEFAULTS.plugins,
+      legend:{display:true, position:'top', labels:{color:'#9a8e78',font:{family:"'Space Mono',monospace",size:8},boxWidth:8}} },
+      scales:{ x:{...CHART_DEFAULTS.scales.x}, y:{...CHART_DEFAULTS.scales.y,
+        ticks:{...CHART_DEFAULTS.scales.y.ticks, callback:v=>`${v.toFixed(2)}m³`} } }
+    }
+  });
+}
+
+// ── WEATHER CHARTS ────────────────────────────────────
+function switchWeatherMetric(el, metric) {
+  document.querySelectorAll('.wtab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  activeWeatherMetric = metric;
+  updateWeatherCharts();
+}
+
+function updateWeatherCharts() {
+  const yearSel = document.getElementById('weather-year')?.value;
+  let wdata = AGROSIGHT_DATA.weather_monthly;
+  if (yearSel && yearSel !== 'all') wdata = wdata.filter(r=>r.year === parseInt(yearSel));
+
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const metricCfg = {
+    precip: { key:'precip', lbl:'Precipitation (mm)', color:'#4aa8d8', type:'bar', fmt:v=>`${v.toFixed(0)}mm` },
+    tmean:  { key:'tmean',  lbl:'Mean Temp (°C)',      color:'#e8b84b', type:'line',fmt:v=>`${v.toFixed(1)}°C` },
+    gdd:    { key:'gdd',    lbl:'GDD (°C·day)',        color:'#5bc47a', type:'bar', fmt:v=>`${v.toFixed(0)}°C·d` },
+    et0:    { key:'et0',    lbl:'Ref. ET₀ (mm)',       color:'#8b78e0', type:'line',fmt:v=>`${v.toFixed(0)}mm` },
+    humidity:{ key:'humidity', lbl:'Humidity (%)',     color:'#8ec8e8', type:'line',fmt:v=>`${v.toFixed(0)}%` },
+  };
+  const mc = metricCfg[activeWeatherMetric];
+
+  // Aggregate by month across years
+  const byMonth = Array.from({length:12},(_,i)=>{
+    const mdata = wdata.filter(r=>r.month===i+1);
+    const vals = mdata.map(r=>r[mc.key]).filter(v=>v!=null);
+    return vals.length ? avg(vals) : null;
+  });
+
+  // For line charts, use year×month
+  if (yearSel === 'all') {
+    // Show multi-year monthly as a grouped dataset
+    const allYears = [...new Set(AGROSIGHT_DATA.weather_monthly.map(r=>r.year))].sort();
+    const colors = ['#4aa8d8','#5bc47a','#e8b84b','#c44f1e','#8b78e0'];
+    const datasets = allYears.map((y,i) => {
+      const ydata = months.map((_,mi) => {
+        const row = AGROSIGHT_DATA.weather_monthly.find(r=>r.year===y&&r.month===mi+1);
+        return row ? row[mc.key] : null;
+      });
+      return { label:`${y}`, data:ydata, borderColor:colors[i], backgroundColor:`${colors[i]}33`,
+        borderWidth:mc.type==='line'?2:0, fill:mc.type==='line', tension:0.35,
+        pointRadius:mc.type==='line'?3:0, barPercentage:0.8 };
+    });
+    mkChart('weatherMainChart', {
+      type: mc.type,
+      data:{ labels:months, datasets },
+      options:{ ...CHART_DEFAULTS,
+        plugins:{ ...CHART_DEFAULTS.plugins, legend:{display:true, position:'top',
+          labels:{color:'#9a8e78',font:{family:"'Space Mono',monospace",size:8},boxWidth:10,padding:8}} },
+        scales:{ x:{...CHART_DEFAULTS.scales.x},
+          y:{ ...CHART_DEFAULTS.scales.y, ticks:{...CHART_DEFAULTS.scales.y.ticks,callback:mc.fmt} } }
+      }
+    });
+  } else {
+    const ctx = document.getElementById('weatherMainChart').getContext('2d');
+    const gC = mc.type==='bar' ? `${mc.color}88` : gradient(ctx,`${mc.color}55`,`${mc.color}05`);
+    mkChart('weatherMainChart', {
+      type:mc.type,
+      data:{ labels:months, datasets:[{ label:`${yearSel} ${mc.lbl}`, data:byMonth,
+        borderColor:mc.color, backgroundColor:gC, fill:mc.type==='line',
+        tension:0.35, borderWidth:2.5, pointRadius:4, borderRadius:4 }]},
+      options:{ ...CHART_DEFAULTS,
+        scales:{ x:{...CHART_DEFAULTS.scales.x},
+          y:{ ...CHART_DEFAULTS.scales.y, ticks:{...CHART_DEFAULTS.scales.y.ticks,callback:mc.fmt} } }
+      }
+    });
+  }
+
+  // Heat stress annual
+  const heatByYear = [2020,2021,2022,2023,2024].map(y => {
+    const yd = AGROSIGHT_DATA.weather_monthly.filter(r=>r.year===y);
+    return yd.reduce((s,r)=>s+(r.heat_days||0),0);
+  });
+  mkChart('heatChart', { type:'bar',
+    data:{ labels:[2020,2021,2022,2023,2024], datasets:[{
+      data:heatByYear, backgroundColor:'rgba(196,79,30,.7)', borderColor:'#c44f1e', borderWidth:1, borderRadius:4 }]},
+    options:{ ...CHART_DEFAULTS, plugins:{ ...CHART_DEFAULTS.plugins, legend:{display:false} },
+      scales:{ x:{...CHART_DEFAULTS.scales.x}, y:{...CHART_DEFAULTS.scales.y, ticks:{...CHART_DEFAULTS.scales.y.ticks,callback:v=>`${v}d`}} }
+    }
+  });
+
+  // Frost days
+  const frostByYear = [2020,2021,2022,2023,2024].map(y => {
+    const yd = AGROSIGHT_DATA.weather_monthly.filter(r=>r.year===y);
+    return yd.reduce((s,r)=>s+(r.frost_days||0),0);
+  });
+  mkChart('frostChart', { type:'bar',
+    data:{ labels:[2020,2021,2022,2023,2024], datasets:[{
+      data:frostByYear, backgroundColor:'rgba(74,168,216,.65)', borderColor:'#4aa8d8', borderWidth:1, borderRadius:4 }]},
+    options:{ ...CHART_DEFAULTS, plugins:{ ...CHART_DEFAULTS.plugins, legend:{display:false} },
+      scales:{ x:{...CHART_DEFAULTS.scales.x}, y:{...CHART_DEFAULTS.scales.y, ticks:{...CHART_DEFAULTS.scales.y.ticks,callback:v=>`${v}d`}} }
+    }
+  });
+
+  // Wind & Solar
+  const windByMonth = months.map((_,i) => avg(AGROSIGHT_DATA.weather_monthly.filter(r=>r.month===i+1).map(r=>r.wind)));
+  const solarByMonth = months.map((_,i) => avg(AGROSIGHT_DATA.weather_monthly.filter(r=>r.month===i+1).map(r=>r.solar)));
+  mkChart('windSolarChart', {
+    type:'line',
+    data:{ labels:months, datasets:[
+      { label:'Wind km/h', data:windByMonth, borderColor:'#8ec8e8', borderWidth:2, tension:0.4, pointRadius:3, yAxisID:'y' },
+      { label:'Solar MJ/m²', data:solarByMonth, borderColor:'#e8b84b', borderWidth:2, tension:0.4, pointRadius:3, yAxisID:'y2' }
+    ]},
+    options:{ ...CHART_DEFAULTS,
+      plugins:{ ...CHART_DEFAULTS.plugins, legend:{display:true, position:'top',
+        labels:{color:'#9a8e78',font:{family:"'Space Mono',monospace",size:8},boxWidth:10}} },
+      scales:{
+        x:{...CHART_DEFAULTS.scales.x},
+        y:{ ...CHART_DEFAULTS.scales.y, position:'left', ticks:{...CHART_DEFAULTS.scales.y.ticks,callback:v=>`${v.toFixed(0)}km/h`} },
+        y2:{ display:true, position:'right', grid:{display:false}, ticks:{color:'#5a5040',font:{family:"'Space Mono',monospace",size:8},callback:v=>`${v.toFixed(0)}MJ`} }
+      }
+    }
+  });
+}
+
+// ── ANALYTICS CHARTS ──────────────────────────────────
+function buildAnalyticsCharts() {
+  const allYield = AGROSIGHT_DATA.yield_records;
+
+  // Yield distribution by field (min/avg/max as floating bars)
+  const yieldStats = FIELDS.map(f => {
+    const vals = allYield.filter(r=>r.field_id===f.id).map(r=>r.actual_yield_t_ha).sort((a,b)=>a-b);
+    return { f, min:vals[0], avg:avg(vals), max:vals[vals.length-1],
+      p25:vals[Math.floor(vals.length*0.25)], p75:vals[Math.floor(vals.length*0.75)] };
+  });
+
+  mkChart('yieldBoxChart', {
+    type:'bar',
+    data:{ labels:FIELDS.map(f=>f.name), datasets:[
+      { label:'Min→Max Range', data:yieldStats.map(s=>[s.min,s.max]),
+        backgroundColor: FIELDS.map(f=>`${f.color}33`), borderColor:FIELDS.map(f=>f.color), borderWidth:2, borderRadius:4 },
+      { label:'Avg Yield', data:yieldStats.map(s=>s.avg), type:'line',
+        borderColor:'rgba(255,255,255,.4)', borderWidth:1.5, borderDash:[4,4], pointRadius:5,
+        pointBackgroundColor:FIELDS.map(f=>f.color), pointBorderColor:'#fff', pointBorderWidth:1.5 }
+    ]},
+    options:{ ...CHART_DEFAULTS,
+      plugins:{ ...CHART_DEFAULTS.plugins, legend:{display:true, position:'top',
+        labels:{color:'#9a8e78',font:{family:"'Space Mono',monospace",size:8},boxWidth:10}} },
+      scales:{ x:{...CHART_DEFAULTS.scales.x},
+        y:{...CHART_DEFAULTS.scales.y, ticks:{...CHART_DEFAULTS.scales.y.ticks,callback:v=>`${v.toFixed(1)}t`}} }
+    }
+  });
+
+  // Crop avg comparison
+  const cropAvgs = FIELDS.map(f => avg(allYield.filter(r=>r.field_id===f.id).map(r=>r.actual_yield_t_ha)));
+  mkChart('cropCompChart', {
+    type:'bar',
+    data:{ labels:FIELDS.map(f=>`${f.name}\n(${f.crop})`),
+      datasets:[{ data:cropAvgs, backgroundColor:FIELDS.map(f=>`${f.color}bb`),
+        borderColor:FIELDS.map(f=>f.color), borderWidth:2, borderRadius:6 }]},
+    options:{ ...CHART_DEFAULTS,
+      plugins:{ ...CHART_DEFAULTS.plugins, legend:{display:false} },
+      scales:{ x:{...CHART_DEFAULTS.scales.x},
+        y:{...CHART_DEFAULTS.scales.y, ticks:{...CHART_DEFAULTS.scales.y.ticks,callback:v=>`${v.toFixed(1)}t`}} }
+    }
+  });
+
+  // NUE vs yield scatter (all fields)
+  const nuePoints = allYield.filter(r=>r.nitrogen_use_efficiency_pct!=null).map(r => {
+    const f = FIELDS.find(x=>x.id===r.field_id);
+    return { x:r.nitrogen_use_efficiency_pct, y:r.actual_yield_t_ha, color:f?.color||'#5bc47a', label:`${r.field_name} ${r.crop_year}` };
+  });
+  mkChart('nueChart', {
+    type:'scatter',
+    data:{ datasets:[{ data:nuePoints,
+      backgroundColor: nuePoints.map(p=>p.color+'cc'),
+      borderColor: nuePoints.map(p=>p.color), borderWidth:1, pointRadius:5 }]},
+    options:{ ...CHART_DEFAULTS,
+      plugins:{ ...CHART_DEFAULTS.plugins, tooltip:{ ...CHART_DEFAULTS.plugins.tooltip,
+        callbacks:{ label:c=>`  ${c.raw.label}: NUE=${c.raw.x.toFixed(0)}% → ${c.raw.y.toFixed(2)}t/ha` }} },
+      scales:{
+        x:{...CHART_DEFAULTS.scales.x, title:{display:true,text:'N Use Efficiency %',color:'var(--t3)',font:{size:9}}},
+        y:{...CHART_DEFAULTS.scales.y, title:{display:true,text:'Yield t/ha',color:'var(--t3)',font:{size:9}}}
+      }
+    }
+  });
+
+  // Revenue by year and field
+  const years = [...new Set(allYield.map(r=>r.crop_year))].sort();
+  const revDatasets = FIELDS.map(f => ({
+    label:f.name,
+    data: years.map(y => { const r = allYield.find(x=>x.field_id===f.id&&x.crop_year===y); return r? Math.round(r.gross_revenue_inr/100000):0; }),
+    borderColor:f.color, backgroundColor:`${f.color}22`, fill:false, tension:0.35, borderWidth:2,
+    pointRadius:3, pointBackgroundColor:f.color
+  }));
+  mkChart('revenueChart', {
+    type:'line',
+    data:{ labels:years, datasets:revDatasets },
+    options:{ ...CHART_DEFAULTS,
+      plugins:{ ...CHART_DEFAULTS.plugins, legend:{display:true, position:'top',
+        labels:{color:'#9a8e78',font:{family:"'Space Mono',monospace",size:8},boxWidth:10,padding:6}} },
+      scales:{ x:{...CHART_DEFAULTS.scales.x},
+        y:{...CHART_DEFAULTS.scales.y, ticks:{...CHART_DEFAULTS.scales.y.ticks,callback:v=>`₹${v}L`}} }
+    }
+  });
+}
+
+// ── NAV SWITCHING ─────────────────────────────────────
+// Maps top-nav viewId → corresponding vtab index (0-based)
+const NAV_TO_VTAB = {
+  vdash:     0,  // Overview
+  vyield:    1,  // Yield Records
+  vsoil:     2,  // Soil Data
+  vweather:  3,  // Weather Trends
+  vanalytics: -1 // Analytics has no vtab — handled separately
+};
+
+function switchNav(btn, viewId) {
+  // Highlight top nav button
+  document.querySelectorAll('.nb').forEach(b => b.classList.remove('active'));
+  if (btn && btn.classList) btn.classList.add('active');
+
+  // Analytics view lives inside .views but has no vtab — show it directly
+  if (viewId === 'vanalytics') {
+    document.querySelectorAll('.vtab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.getElementById('vanalytics')?.classList.add('active');
+    setTimeout(() => buildAnalyticsCharts(), 50);
+    return;
+  }
+
+  // For all other views, click the matching vtab so switchView() runs
+  const vtabIndex = NAV_TO_VTAB[viewId];
+  const vtabs = document.querySelectorAll('.vtab');
+  if (vtabIndex !== undefined && vtabs[vtabIndex]) {
+    vtabs[vtabIndex].click();
+  }
+}
+
+function switchView(el, viewId) {
+  document.querySelectorAll('.vtab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById(viewId)?.classList.add('active');
+
+  // Sync top nav highlight
+  const VTAB_TO_NAV = { vdash:0, vyield:1, vsoil:2, vweather:3 };
+  const navIdx = VTAB_TO_NAV[viewId];
+  if (navIdx !== undefined) {
+    const nbs = document.querySelectorAll('.nb');
+    nbs.forEach(b=>b.classList.remove('active'));
+    if (nbs[navIdx]) nbs[navIdx].classList.add('active');
+  }
+
+  // Trigger charts that need rendering on visible canvas
+  setTimeout(() => {
+    if (viewId==='vsoil') buildSoilCharts(activeField.id);
+    if (viewId==='vweather') updateWeatherCharts();
+    if (viewId==='vanalytics') buildAnalyticsCharts();
+    if (viewId==='vyield') buildScatterCharts(activeField.id);
+  }, 50);
+}
+
+// ── FORECAST ──────────────────────────────────────────
+function runForecast() {
+  const fid = activeField.id;
+  const recs = fieldYield(fid);
+  const soil = fieldSoilTop(fid);
+  const latest = [...recs].sort((a,b)=>b.crop_year-a.crop_year)[0];
+  const yields = recs.map(r=>r.actual_yield_t_ha);
+  const trend = (yields[yields.length-1] - yields[0]) / yields.length;
+
+  // Simple linear projection + soil modifier
+  const soilMod = soil ? (soil.organic_carbon_pct / 1.5) * 0.05 : 0;
+  const ndviMod = latest.ndvi_peak > 0.70 ? 0.08 : latest.ndvi_peak > 0.60 ? 0 : -0.06;
+  const projected = (latest.actual_yield_t_ha + trend + soilMod + ndviMod).toFixed(2);
+
+  const kpiEl = document.querySelector('.kval.c-g');
+  if(kpiEl) { kpiEl.innerHTML = `${projected} <span style="font-size:13px">t/ha</span>`; }
+  showToast(`✦ Forecast updated → ${projected} t/ha (trend+soil+NDVI model)`);
+}
+
+// ── EXPORT ────────────────────────────────────────────
+function exportCSVSummary() {
+  // ── Helper: escape a value for CSV ────────────────────
+  const esc = v => {
+    if (v === null || v === undefined) return '';
+    const s = String(v);
+    return s.includes(',') || s.includes('"') || s.includes('\n')
+      ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const row = cols => cols.map(esc).join(',') + '\n';
+
+  let csv = '';
+
+  // ══════════════════════════════════════════════════
+  // SECTION 1 — DISTRICT OVERVIEW SUMMARY
+  // ══════════════════════════════════════════════════
+  csv += 'SECTION 1: DISTRICT OVERVIEW SUMMARY\n';
+  csv += row([
+    'District','Field_ID','Primary_Crop','Area_ha','Seasons_Recorded',
+    'Avg_Yield_t_ha','Max_Yield_t_ha','Min_Yield_t_ha','Yield_StdDev',
+    'Best_Year','Worst_Year',
+    'Latest_Year','Latest_Yield_t_ha','Latest_Total_Production_MT',
+    'Avg_NDVI_Peak','Avg_Seasonal_Rainfall_mm',
+    'Avg_Gross_Revenue_INR','Avg_Net_Margin_INR_per_ha',
+    'Total_Anomaly_Events','Anomaly_Types',
+    'Soil_Texture','Soil_pH','Organic_Carbon_pct',
+    'Available_N_kg_ha','Available_P_kg_ha','Available_K_kg_ha'
+  ]);
+
+  FIELDS.forEach(f => {
+    const recs  = fieldYield(f.id);
+    const soil  = fieldSoilTop(f.id);
+    if (!recs.length) return;
+    const sorted = [...recs].sort((a,b) => a.crop_year - b.crop_year);
+    const yields = sorted.map(r => +r.actual_yield_t_ha);
+    const avgY   = (yields.reduce((s,v)=>s+v,0)/yields.length).toFixed(3);
+    const maxY   = Math.max(...yields).toFixed(3);
+    const minY   = Math.min(...yields).toFixed(3);
+    const mean   = yields.reduce((s,v)=>s+v,0)/yields.length;
+    const std    = Math.sqrt(yields.reduce((s,v)=>s+(v-mean)**2,0)/yields.length).toFixed(3);
+    const bestY  = sorted[yields.indexOf(Math.max(...yields))].crop_year;
+    const worstY = sorted[yields.indexOf(Math.min(...yields))].crop_year;
+    const latest = sorted[sorted.length-1];
+    const ndvis  = sorted.map(r=>r.ndvi_peak).filter(v=>v!=null);
+    const avgNDVI= ndvis.length ? (ndvis.reduce((s,v)=>s+v,0)/ndvis.length).toFixed(3) : '';
+    const rains  = sorted.map(r=>r.seasonal_rainfall_mm).filter(v=>v!=null);
+    const avgRain= rains.length ? (rains.reduce((s,v)=>s+v,0)/rains.length).toFixed(1) : '';
+    const revs   = sorted.map(r=>r.gross_revenue_inr).filter(v=>v!=null);
+    const avgRev = revs.length ? Math.round(revs.reduce((s,v)=>s+v,0)/revs.length) : '';
+    const margins= sorted.map(r=>r.net_margin_inr_ha).filter(v=>v!=null);
+    const avgMgn = margins.length ? Math.round(margins.reduce((s,v)=>s+v,0)/margins.length) : '';
+    const anomList= sorted.filter(r=>r.anomaly_event && r.anomaly_event!=='None').map(r=>r.anomaly_event);
+    const anomTypes= [...new Set(anomList)].join('; ') || 'None';
+
+    csv += row([
+      f.name, f.id, f.crop, f.area, sorted.length,
+      avgY, maxY, minY, std, bestY, worstY,
+      latest.crop_year, latest.actual_yield_t_ha,
+      (latest.actual_yield_t_ha * f.area).toFixed(1),
+      avgNDVI, avgRain, avgRev, avgMgn,
+      anomList.length, anomTypes,
+      soil?.soil_texture_class||'', soil?.soil_ph_water||'',
+      soil?.organic_carbon_pct||'',
+      soil?.available_nitrogen_kg_ha||'',
+      soil?.available_phosphorus_kg_ha||'',
+      soil?.available_potassium_kg_ha||''
+    ]);
+  });
+
+  // ══════════════════════════════════════════════════
+  // SECTION 2 — YEAR-BY-YEAR YIELD RECORDS (ALL DISTRICTS)
+  // ══════════════════════════════════════════════════
+  csv += '\nSECTION 2: YEAR-BY-YEAR YIELD RECORDS (ALL DISTRICTS 2015-2024)\n';
+  csv += row([
+    'District','Field_ID','Crop','Year',
+    'Actual_Yield_t_ha','Total_Production_MT',
+    'Mid_Season_Forecast_t_ha','Forecast_Error_pct',
+    'NDVI_Mean_Season','NDVI_Peak','NDVI_at_Flowering',
+    'LAI_Max','Canopy_Cover_pct',
+    'Seasonal_Rainfall_mm','Irrigation_Applied_mm','Total_Water_Input_mm',
+    'Fertilizer_N_kg_ha','Fertilizer_P_kg_ha','Fertilizer_K_kg_ha',
+    'Accumulated_GDD','Heat_Stress_Days','Frost_Days','Drought_Stress_Days',
+    'Mean_Tmax_Season_C','Mean_Tmin_Season_C','Soil_Moisture_Avg_pct',
+    'Anomaly_Event','Anomaly_Severity',
+    'Harvest_Moisture_pct','Test_Weight_kg_hl','Grain_Protein_pct',
+    'Market_Price_INR_per_qt','Gross_Revenue_INR','Net_Margin_INR_ha',
+    'Water_Use_Efficiency_kg_m3','Nitrogen_Use_Efficiency_pct'
+  ]);
+
+  const allYield = AGROSIGHT_DATA.yield_records;
+  allYield.forEach(r => {
+    csv += row([
+      r.field_name, r.field_id, r.crop, r.crop_year,
+      r.actual_yield_t_ha, r.total_production_mt,
+      r.mid_season_forecast_t_ha, r.forecast_error_pct,
+      r.ndvi_mean_season, r.ndvi_peak, r.ndvi_at_flowering||'',
+      r.lai_max, r.canopy_cover_pct,
+      r.seasonal_rainfall_mm, r.irrigation_applied_mm, r.total_water_input_mm,
+      r.fertilizer_n_kg_ha, r.fertilizer_p_kg_ha||'', r.fertilizer_k_kg_ha||'',
+      r.accumulated_gdd, r.heat_stress_days, r.frost_days, r.drought_stress_days,
+      r.mean_tmax_season_c, r.mean_tmin_season_c, r.soil_moisture_avg_pct,
+      r.anomaly_event||'None', r.anomaly_severity||'None',
+      r.harvest_moisture_pct, r.test_weight_kg_hl||'', r.grain_protein_pct||'',
+      r.market_price_inr_per_qt, r.gross_revenue_inr, r.net_margin_inr_ha,
+      r.water_use_efficiency_kg_m3, r.nitrogen_use_efficiency_pct
+    ]);
+  });
+
+  // ══════════════════════════════════════════════════
+  // SECTION 3 — SOIL CHARACTERISTICS (TOPSOIL 0-15cm)
+  // ══════════════════════════════════════════════════
+  csv += '\nSECTION 3: SOIL CHARACTERISTICS (TOPSOIL 0-15cm)\n';
+  csv += row([
+    'District','Field_ID','Soil_Texture_Class','Soil_Taxonomy',
+    'Sand_pct','Silt_pct','Clay_pct',
+    'pH_Water','pH_CaCl2',
+    'Organic_Carbon_pct','Organic_Matter_pct',
+    'Available_N_kg_ha','Available_P_kg_ha','Available_K_kg_ha',
+    'CEC_meq_100g','Base_Saturation_pct',
+    'Field_Capacity_m3m3','Wilting_Point_m3m3','Plant_Available_Water_m3m3',
+    'Bulk_Density_g_cm3','Porosity_pct',
+    'EC_dS_m','Ksat_mm_hr','Aggregate_Stability_pct',
+    'Iron_mg_kg','Zinc_mg_kg'
+  ]);
+
+  AGROSIGHT_DATA.soil_topsoil.forEach(s => {
+    csv += row([
+      s.field_name, s.field_id, s.soil_texture_class, s.soil_taxonomy||'',
+      s.sand_pct, s.silt_pct, s.clay_pct,
+      s.soil_ph_water, '',
+      s.organic_carbon_pct, '',
+      s.available_nitrogen_kg_ha, s.available_phosphorus_kg_ha, s.available_potassium_kg_ha,
+      s.cation_exchange_capacity_meq_100g, '',
+      s.field_capacity_m3_m3, s.wilting_point_m3_m3, s.plant_available_water_m3_m3,
+      s.bulk_density_g_cm3, '',
+      s.electrical_conductivity_dS_m, s.saturated_hydraulic_cond_mm_hr, s.aggregate_stability_pct,
+      '', ''
+    ]);
+  });
+
+  // ══════════════════════════════════════════════════
+  // SECTION 4 — WEATHER MONTHLY DATA (2020-2024)
+  // ══════════════════════════════════════════════════
+  csv += '\nSECTION 4: WEATHER MONTHLY DATA (2020-2024)\n';
+  csv += row([
+    'Year','Month','Month_Name',
+    'Mean_Temp_C','Total_Rainfall_mm',
+    'Total_GDD','Avg_Humidity_pct',
+    'Avg_Solar_MJ_m2','Avg_Wind_kmh',
+    'Heat_Stress_Days','Frost_Days'
+  ]);
+
+  const monthNames = ['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  AGROSIGHT_DATA.weather_monthly.forEach(w => {
+    csv += row([
+      w.year, w.month, monthNames[w.month],
+      w.tmean, w.precip,
+      w.gdd, w.humidity,
+      w.solar, w.wind,
+      w.heat_days, w.frost_days
+    ]);
+  });
+
+  // ══════════════════════════════════════════════════
+  // SECTION 5 — WEATHER ANNUAL SUMMARY
+  // ══════════════════════════════════════════════════
+  csv += '\nSECTION 5: WEATHER ANNUAL SUMMARY\n';
+  csv += row([
+    'Year',
+    'Annual_Rainfall_mm','Mean_Temp_C','Total_GDD',
+    'Heat_Stress_Days','Frost_Days',
+    'Avg_Humidity_pct','Avg_Solar_MJ_m2','Avg_Wind_kmh',
+    'Peak_Rain_Month','Peak_Rain_mm'
+  ]);
+
+  [2020,2021,2022,2023,2024].forEach(yr => {
+    const yd = AGROSIGHT_DATA.weather_monthly.filter(w => w.year === yr);
+    const totalRain = yd.reduce((s,w)=>s+w.precip,0).toFixed(1);
+    const meanTemp  = (yd.reduce((s,w)=>s+w.tmean,0)/yd.length).toFixed(1);
+    const totalGDD  = yd.reduce((s,w)=>s+w.gdd,0).toFixed(0);
+    const heatDays  = yd.reduce((s,w)=>s+w.heat_days,0);
+    const frostDays = yd.reduce((s,w)=>s+w.frost_days,0);
+    const avgHum    = (yd.reduce((s,w)=>s+w.humidity,0)/yd.length).toFixed(1);
+    const avgSolar  = (yd.reduce((s,w)=>s+w.solar,0)/yd.length).toFixed(1);
+    const avgWind   = (yd.reduce((s,w)=>s+w.wind,0)/yd.length).toFixed(1);
+    const peakMonth = yd.reduce((a,b)=>a.precip>b.precip?a:b);
+    csv += row([
+      yr, totalRain, meanTemp, totalGDD,
+      heatDays, frostDays,
+      avgHum, avgSolar, avgWind,
+      monthNames[peakMonth.month], peakMonth.precip.toFixed(1)
+    ]);
+  });
+
+  // ── Download ───────────────────────────────────────
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'AgroSight_Complete_Summary.csv';
+  a.click();
+  showToast('⬇ AgroSight_Complete_Summary.csv downloaded');
+}
+
+// ── AI QUERY ──────────────────────────────────────────
+async function sendQuery() {
+  const inp = document.getElementById('qinput');
+  const q = inp.value.trim();
+  if (!q) return;
+
+  const respArea = document.getElementById('ai-resp');
+  const content  = document.getElementById('ai-content');
+  respArea.classList.add('open');
+  content.innerHTML = '<span class="ldots"><span></span><span></span><span></span></span> <span style="color:var(--t2);font-size:11px">Analysing CSV datasets…</span>';
+  inp.value = '';
+
+  // Build rich context from the actual data
+  const fid = activeField.id;
+  const recs = fieldYield(fid);
+  const soil = fieldSoilTop(fid);
+  const allRecs = AGROSIGHT_DATA.yield_records;
+  const yieldsByYear = Object.fromEntries(recs.map(r=>[r.crop_year, r.actual_yield_t_ha]));
+  const anomalies = recs.filter(r=>r.anomaly_event&&r.anomaly_event!=='None').map(r=>`${r.crop_year}:${r.anomaly_event}`);
+  const wAnn = [2020,2021,2022,2023,2024].map(y=>{
+    const yd = AGROSIGHT_DATA.weather_monthly.filter(r=>r.year===y);
+    const tp = yd.reduce((s,r)=>s+(r.precip||0),0);
+    const hd = yd.reduce((s,r)=>s+(r.heat_days||0),0);
+    return `${y}: ${tp.toFixed(0)}mm rain, ${hd}d heat`;
+  }).join('; ');
+
+  const sysPrompt = `You are AgroSight AI, an expert agronomist embedded in a precision yield forecasting platform. You have DIRECT ACCESS to the following real CSV-sourced data for the current field:
+
+ACTIVE FIELD: ${activeField.name} (${activeField.id}) — ${activeField.crop}, ${activeField.area} ha
+
+YIELD HISTORY (t/ha, 2015–2024):
+${JSON.stringify(yieldsByYear)}
+
+ANOMALY EVENTS: ${anomalies.length ? anomalies.join(', ') : 'None recorded'}
+
+SOIL (Topsoil 0–15cm):
+- Texture: ${soil?.soil_texture_class} (${soil?.soil_taxonomy})
+- pH: ${soil?.soil_ph_water}, Org Carbon: ${soil?.organic_carbon_pct}%
+- N: ${soil?.available_nitrogen_kg_ha} kg/ha, P: ${soil?.available_phosphorus_kg_ha} kg/ha, K: ${soil?.available_potassium_kg_ha} kg/ha
+- Field Capacity: ${soil?.field_capacity_m3_m3} m³/m³, Wilting Point: ${soil?.wilting_point_m3_m3} m³/m³
+- CEC: ${soil?.cation_exchange_capacity_meq_100g} meq/100g, EC: ${soil?.electrical_conductivity_dS_m} dS/m
+
+WEATHER SUMMARY (annual): ${wAnn}
+
+ALL DISTRICTS YIELD AVERAGES:
+${FIELDS.map(f => { const v=allRecs.filter(r=>r.field_id===f.id).map(r=>r.actual_yield_t_ha); return `${f.name}(${f.crop}): avg ${avg(v).toFixed(2)} t/ha`; }).join(', ')}
+
+Answer concisely and precisely. Reference specific numbers from the data. Use bullet points for recommendations. Quantify impacts. Keep under 220 words.`;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        model:'claude-sonnet-4-20250514',
+        max_tokens:1000,
+        system: sysPrompt,
+        messages:[{role:'user',content:q}]
+      })
+    });
+    const data = await res.json();
+    const text = data.content?.map(b=>b.text||'').join('') || 'Unable to respond.';
+    const fmt = text
+      .replace(/\*\*(.*?)\*\*/g,'<strong style="color:var(--t1)">$1</strong>')
+      .replace(/•\s/g,'• ')
+      .replace(/\n\n/g,'<br><br>')
+      .replace(/\n/g,'<br>');
+    content.innerHTML = `<div style="font-size:12px;color:var(--t1);line-height:1.75">${fmt}</div>`;
+  } catch(e) {
+    content.innerHTML = `<span style="color:var(--rust)">⚠ Could not reach AI endpoint. Check connection.</span>`;
+  }
+}
+
+// ── TOAST ─────────────────────────────────────────────
+function showToast(msg) {
+  const t = document.createElement('div');
+  t.textContent = msg;
+  Object.assign(t.style, {
+    position:'fixed',bottom:'70px',left:'50%',transform:'translateX(-50%)',
+    background:'rgba(8,5,1,.97)',border:'1px solid rgba(91,196,122,.3)',
+    color:'var(--lime)',fontFamily:"'Space Mono',monospace",fontSize:'10px',letterSpacing:'0.5px',
+    padding:'9px 18px',borderRadius:'7px',zIndex:'9999',
+    boxShadow:'0 8px 28px rgba(0,0,0,.5)',animation:'fadeUp .3s ease',whiteSpace:'nowrap'
+  });
+  document.body.appendChild(t);
+  setTimeout(()=>t.remove(), 3000);
+}
+
+// ── START ─────────────────────────────────────────────
+init();
+</script>
+</body>
+</html>
